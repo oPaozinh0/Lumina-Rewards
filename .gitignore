@@ -15,3 +15,6 @@ note
 *.bak
 *.log
 release/
+backups/
+window-state.json
+desktop-settings.json
