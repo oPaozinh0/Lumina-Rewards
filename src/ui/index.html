@@ -3,436 +3,621 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Microsoft Rewards — Painel de Controle</title>
+        <title>Microsoft Rewards — Painel</title>
         <link rel="stylesheet" href="/ui/styles.css" />
     </head>
     <body>
+        <div class="ambient-canvas" aria-hidden="true"></div>
+
         <div class="app-shell">
-            <header class="topbar">
-                <div class="topbar-left">
-                    <div class="brand-mark" aria-hidden="true">MR</div>
-                    <div>
-                        <div class="brand-title">
-                            <h1>Microsoft Rewards</h1>
-                            <span id="version-badge" class="pill pill-muted">v5</span>
+            <!-- Floating Apple TV Navigation Header -->
+            <header class="atv-topbar">
+                <div class="brand-cluster">
+                    <div class="brand-orb" aria-hidden="true">MR</div>
+                    <div class="brand-copy">
+                        <div class="brand-row">
+                            <span class="brand-name">Rewards</span>
+                            <span id="version-badge" class="ver-tag">v5</span>
                         </div>
-                        <div class="brand-subtitle">
-                            <span id="sse-dot" class="dot dot-muted"></span>
-                            <span id="sse-label">Conectando...</span>
-                            <span class="sep">•</span>
+                        <div class="brand-sub">
+                            <span id="sse-dot" class="status-dot dot-muted"></span>
+                            <span id="sse-label">Conectando</span>
+                            <span class="dot-sep">·</span>
                             <span id="uptime-label">—</span>
                         </div>
                     </div>
                 </div>
 
-                <div class="topbar-right">
-                    <span id="bot-state-badge" class="state-badge state-idle">Parado</span>
-                    <button id="btn-start-all" class="btn btn-primary" type="button">Iniciar todas</button>
-                    <button id="btn-restart" class="btn btn-secondary" type="button">Reiniciar</button>
-                    <button id="btn-stop" class="btn btn-danger" type="button" disabled>Parar</button>
+                <nav class="glass-pill nav-pill" role="tablist" aria-label="Navegação principal">
+                    <button class="nav-btn active" data-tab="overview" role="tab" aria-selected="true" type="button">
+                        Início
+                    </button>
+                    <button class="nav-btn" data-tab="sessions" role="tab" aria-selected="false" type="button">
+                        Sessões
+                    </button>
+                    <button class="nav-btn" data-tab="logs" role="tab" aria-selected="false" type="button">
+                        Console <span id="tab-errors-badge" class="nav-badge hidden">0</span>
+                    </button>
+                    <button class="nav-btn" data-tab="settings" role="tab" aria-selected="false" type="button">
+                        Ajustes
+                    </button>
+                    <button class="nav-btn" data-tab="history" role="tab" aria-selected="false" type="button">
+                        Histórico
+                    </button>
+                </nav>
+
+                <div class="top-right">
+                    <span id="bot-state-badge" class="glass-pill state-pill state-idle">
+                        <span id="state-pill-dot" class="status-dot dot-muted"></span>
+                        <span id="state-pill-label">Pronto</span>
+                    </span>
                     <button
                         id="btn-kill-browsers"
-                        class="btn btn-ghost"
+                        class="btn-glass btn-icon-pill"
                         type="button"
                         title="Encerra instâncias travadas do Chromium"
                     >
                         Fechar Chromium
                     </button>
-                    <button
-                        id="btn-token-modal"
-                        class="btn btn-ghost hidden"
-                        type="button"
-                        title="Configurar API Token"
-                    >
-                        Token
-                    </button>
+                    <button id="btn-token-modal" class="btn-glass btn-icon-pill hidden" type="button">Token</button>
                 </div>
             </header>
 
-            <nav class="tabs" role="tablist" aria-label="Navegação principal">
-                <button class="tab active" data-tab="overview" role="tab" aria-selected="true" type="button">
-                    Painel
-                </button>
-                <button class="tab" data-tab="logs" role="tab" aria-selected="false" type="button">
-                    Logs ao vivo <span id="tab-errors-badge" class="tab-badge hidden">0</span>
-                </button>
-                <button class="tab" data-tab="sessions" role="tab" aria-selected="false" type="button">Sessões</button>
-                <button class="tab" data-tab="settings" role="tab" aria-selected="false" type="button">
-                    Configurações
-                </button>
-                <button class="tab" data-tab="history" role="tab" aria-selected="false" type="button">
-                    Histórico & Diagnósticos
-                </button>
-            </nav>
-
-            <main class="content">
-                <!-- OVERVIEW TAB -->
+            <main class="main-stage">
+                <!-- =========================================================
+                     TAB 1: INÍCIO (HERO STAGE + 3D POSTER SHELF)
+                     ========================================================= -->
                 <section id="tab-overview" class="tab-panel active">
-                    <div id="live-banner" class="live-banner hidden">
-                        <div class="live-banner-main">
-                            <span class="pulse"></span>
-                            <div>
-                                <div id="live-banner-title" class="live-banner-title">Execução em andamento</div>
-                                <div id="live-banner-sub" class="live-banner-sub">Aguardando eventos...</div>
+                    <div class="hero-stage">
+                        <div class="hero-glint" aria-hidden="true"></div>
+
+                        <div class="hero-left">
+                            <div class="hero-eyebrow">
+                                <span id="hero-chip-accounts" class="hero-chip">0 contas</span>
+                                <span class="dot-sep">·</span>
+                                <span id="hero-chip-mode">Modo Browser</span>
+                                <span class="dot-sep">·</span>
+                                <span id="hero-chip-sessions">0 sessões salvas</span>
+                            </div>
+
+                            <div class="hero-metric-block">
+                                <div id="hero-metric-label" class="hero-label">Saldo combinado</div>
+                                <div class="hero-numbers">
+                                    <h1 id="hero-balance" class="hero-value tabular">—</h1>
+                                    <span id="hero-gain" class="hero-gain tabular">+0 pts</span>
+                                </div>
+                            </div>
+
+                            <p id="hero-description" class="hero-desc">
+                                Pronto para executar coletas diárias, buscas Desktop/Mobile e atividades do app.
+                            </p>
+
+                            <div class="hero-actions">
+                                <button id="btn-start-all" class="btn-solid" type="button">
+                                    <svg
+                                        width="13"
+                                        height="13"
+                                        viewBox="0 0 24 24"
+                                        fill="currentColor"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M8 5v14l11-7z" />
+                                    </svg>
+                                    <span id="btn-start-label">Iniciar coleta</span>
+                                </button>
+                                <button id="btn-stop" class="btn-danger-glass hidden" type="button">
+                                    <svg
+                                        width="12"
+                                        height="12"
+                                        viewBox="0 0 24 24"
+                                        fill="currentColor"
+                                        aria-hidden="true"
+                                    >
+                                        <rect x="6" y="6" width="12" height="12" rx="2" />
+                                    </svg>
+                                    Parar
+                                </button>
+                                <button id="btn-restart" class="btn-glass" type="button">Reiniciar</button>
+                                <button
+                                    id="btn-quick-redeem"
+                                    class="btn-glass"
+                                    type="button"
+                                    title="Abre o Microsoft Rewards já logado na primeira sessão disponível"
+                                >
+                                    Abrir para Resgate
+                                </button>
+                                <button id="btn-add-account" class="btn-glass" type="button">+ Adicionar conta</button>
                             </div>
                         </div>
-                        <div id="live-banner-meta" class="live-banner-meta"></div>
-                    </div>
 
-                    <div class="kpi-grid">
-                        <article class="kpi-card">
-                            <div class="kpi-label">Contas configuradas</div>
-                            <div id="kpi-accounts" class="kpi-value">0</div>
-                            <div id="kpi-accounts-sub" class="kpi-sub">no arquivo .env</div>
-                        </article>
-                        <article class="kpi-card">
-                            <div class="kpi-label">Pontos ganhos</div>
-                            <div id="kpi-points" class="kpi-value accent-emerald">0</div>
-                            <div id="kpi-points-sub" class="kpi-sub">última execução</div>
-                        </article>
-                        <article class="kpi-card">
-                            <div class="kpi-label">Sessões salvas</div>
-                            <div id="kpi-sessions" class="kpi-value">0</div>
-                            <div id="kpi-sessions-sub" class="kpi-sub">desktop e mobile</div>
-                        </article>
-                        <article class="kpi-card">
-                            <div class="kpi-label">Modo atual</div>
-                            <div id="kpi-mode" class="kpi-value">—</div>
-                            <div id="kpi-mode-sub" class="kpi-sub">config.json</div>
-                        </article>
-                    </div>
-
-                    <div class="section-header">
-                        <h2>Contas</h2>
-                        <div class="section-actions">
-                            <button id="btn-add-account" class="btn btn-primary btn-sm" type="button">
-                                + Adicionar conta
-                            </button>
-                            <button id="btn-refresh-all" class="btn btn-ghost btn-sm" type="button">Atualizar</button>
+                        <!-- Optical Activity Rings -->
+                        <div class="hero-right">
+                            <div class="ring-wrap">
+                                <svg class="ring-svg" viewBox="0 0 160 160" aria-hidden="true">
+                                    <defs>
+                                        <linearGradient id="ringGradOuter" x1="0%" y1="0%" x2="100%" y2="100%">
+                                            <stop offset="0%" stop-color="#38bdf8" />
+                                            <stop offset="100%" stop-color="#34d399" />
+                                        </linearGradient>
+                                        <linearGradient id="ringGradInner" x1="0%" y1="0%" x2="100%" y2="100%">
+                                            <stop offset="0%" stop-color="#fbbf24" />
+                                            <stop offset="100%" stop-color="#fb7185" />
+                                        </linearGradient>
+                                    </defs>
+                                    <circle class="ring-track" cx="80" cy="80" r="66" stroke-width="9" />
+                                    <circle
+                                        id="ring-outer"
+                                        class="ring-progress"
+                                        cx="80"
+                                        cy="80"
+                                        r="66"
+                                        stroke="url(#ringGradOuter)"
+                                        stroke-width="9"
+                                        stroke-dasharray="414.7"
+                                        stroke-dashoffset="414.7"
+                                    />
+                                    <circle class="ring-track" cx="80" cy="80" r="52" stroke-width="8" />
+                                    <circle
+                                        id="ring-inner"
+                                        class="ring-progress"
+                                        cx="80"
+                                        cy="80"
+                                        r="52"
+                                        stroke="url(#ringGradInner)"
+                                        stroke-width="8"
+                                        stroke-dasharray="326.7"
+                                        stroke-dashoffset="326.7"
+                                    />
+                                </svg>
+                                <div class="ring-center">
+                                    <span id="ring-value" class="ring-pct tabular">0%</span>
+                                    <span id="ring-caption" class="ring-sub">Sessões prontas</span>
+                                </div>
+                            </div>
+                            <div class="ring-legend">
+                                <span class="legend-item">
+                                    <span class="legend-dot" style="background: #34d399"></span>
+                                    <span id="legend-outer-label">Progresso</span>
+                                </span>
+                                <span class="legend-item">
+                                    <span class="legend-dot" style="background: #fbbf24"></span>
+                                    <span id="legend-inner-label">Sessões</span>
+                                </span>
+                            </div>
                         </div>
                     </div>
 
-                    <div id="accounts-grid" class="accounts-grid">
-                        <div class="empty-state">Carregando contas...</div>
+                    <!-- Accounts Poster Shelf -->
+                    <div class="shelf-head">
+                        <div>
+                            <h2>Suas Contas</h2>
+                            <p class="shelf-sub">
+                                Passe o cursor sobre os cartões para foco · rode individualmente, abra para resgatar ou
+                                edite credenciais
+                            </p>
+                        </div>
+                        <button id="btn-refresh-all" class="btn-glass btn-sm" type="button">Atualizar</button>
                     </div>
 
-                    <div class="section-header mt-lg">
-                        <h2>Atividade recente</h2>
-                        <button id="btn-open-logs-tab" class="btn btn-ghost btn-sm" type="button">
-                            Abrir logs completos
-                        </button>
+                    <div id="accounts-grid" class="poster-grid">
+                        <div class="glass-empty">Carregando contas...</div>
                     </div>
-                    <div id="mini-log-list" class="log-box log-box-mini"></div>
                 </section>
 
-                <!-- LOGS TAB -->
-                <section id="tab-logs" class="tab-panel">
-                    <div class="toolbar">
-                        <div class="filter-group" role="group" aria-label="Filtrar nível de log">
-                            <button class="chip active" data-level="all" type="button">Todos</button>
-                            <button class="chip" data-level="info" type="button">Info+</button>
-                            <button class="chip" data-level="warn" type="button">Avisos+</button>
-                            <button class="chip" data-level="error" type="button">Erros</button>
+                <!-- =========================================================
+                     TAB 2: SESSÕES
+                     ========================================================= -->
+                <section id="tab-sessions" class="tab-panel">
+                    <div class="shelf-head">
+                        <div>
+                            <h2>Sessões &amp; Navegador</h2>
+                            <p class="shelf-sub">
+                                Abra uma sessão salva no Chromium para resgatar prêmios, faça login manual visual ou
+                                regenere cookies automaticamente.
+                            </p>
                         </div>
-                        <div class="toolbar-right">
+                        <div class="toolbar-actions">
+                            <label class="ios-switch-inline">
+                                <input id="session-fresh-toggle" type="checkbox" />
+                                <span class="ios-track"></span>
+                                <span>Ignorar cookies (--fresh)</span>
+                            </label>
+                            <button id="btn-add-account-sessions" class="btn-solid btn-sm" type="button">
+                                + Adicionar conta
+                            </button>
+                            <button id="btn-regen-all" class="btn-glass btn-sm" type="button">Regenerar todas</button>
+                            <button id="btn-refresh-sessions" class="btn-glass btn-sm" type="button">Atualizar</button>
+                        </div>
+                    </div>
+
+                    <div id="sessions-list" class="sessions-grid">
+                        <div class="glass-empty">Carregando sessões...</div>
+                    </div>
+                </section>
+
+                <!-- =========================================================
+                     TAB 3: CONSOLE (LOGS AO VIVO)
+                     ========================================================= -->
+                <section id="tab-logs" class="tab-panel">
+                    <div class="shelf-head">
+                        <div class="glass-pill filter-pill" role="group" aria-label="Filtrar nível de log">
+                            <button class="filter-chip active" data-level="all" type="button">Todos</button>
+                            <button class="filter-chip" data-level="info" type="button">Info+</button>
+                            <button class="filter-chip" data-level="warn" type="button">Avisos+</button>
+                            <button class="filter-chip" data-level="error" type="button">Erros</button>
+                        </div>
+
+                        <div class="toolbar-actions">
                             <input
                                 id="log-search"
-                                class="input input-sm"
+                                class="glass-input input-search"
                                 type="search"
-                                placeholder="Filtrar texto, conta ou tag..."
+                                placeholder="Filtrar texto, conta ou evento..."
                             />
-                            <label class="toggle-inline">
+                            <label class="ios-switch-inline">
                                 <input id="log-autoscroll" type="checkbox" checked />
+                                <span class="ios-track"></span>
                                 <span>Auto-rolar</span>
                             </label>
-                            <button id="btn-clear-logs" class="btn btn-ghost btn-sm" type="button">Limpar tela</button>
+                            <button id="btn-clear-logs" class="btn-glass btn-sm" type="button">Limpar tela</button>
                         </div>
                     </div>
-                    <div id="full-log-list" class="log-box log-box-full"></div>
+
+                    <div id="full-log-list" class="console-glass"></div>
                 </section>
 
-                <!-- SESSIONS TAB -->
-                <section id="tab-sessions" class="tab-panel">
-                    <div class="section-header">
-                        <div>
-                            <h2>Gerenciador de sessões</h2>
-                            <p class="muted">
-                                Abra o navegador já logado (ideal para resgatar prêmios), faça login manual visual ou
-                                regenere sessões sem usar o terminal.
-                            </p>
-                        </div>
-                        <div class="section-actions">
-                            <label class="toggle-inline">
-                                <input id="session-fresh-toggle" type="checkbox" />
-                                <span>Ignorar cookies antigos (--fresh)</span>
-                            </label>
-                            <button id="btn-add-account-sessions" class="btn btn-primary btn-sm" type="button">
-                                + Adicionar conta
-                            </button>
-                            <button id="btn-regen-all" class="btn btn-secondary btn-sm" type="button">
-                                Regenerar todas (auto)
-                            </button>
-                            <button id="btn-refresh-sessions" class="btn btn-ghost btn-sm" type="button">
-                                Atualizar
-                            </button>
-                        </div>
-                    </div>
-                    <div id="sessions-list" class="sessions-grid">
-                        <div class="empty-state">Carregando sessões...</div>
-                    </div>
-                </section>
-
-                <!-- SETTINGS TAB -->
+                <!-- =========================================================
+                     TAB 4: AJUSTES (CONFIG.JSON)
+                     ========================================================= -->
                 <section id="tab-settings" class="tab-panel">
-                    <div class="section-header">
+                    <div class="shelf-head">
                         <div>
-                            <h2>Configurações (config.json)</h2>
-                            <p id="config-status-text" class="muted">
-                                As alterações entram em vigor na próxima execução.
+                            <h2>Ajustes</h2>
+                            <p id="config-status-text" class="shelf-sub">
+                                Alterações salvas em <code>config.json</code> entram em vigor na próxima execução.
                             </p>
                         </div>
-                        <div class="section-actions">
-                            <button id="btn-config-sync" class="btn btn-ghost btn-sm" type="button">
+                        <div class="toolbar-actions">
+                            <button id="btn-config-sync" class="btn-glass btn-sm" type="button">
                                 Sincronizar padrões
                             </button>
-                            <button id="btn-config-reload" class="btn btn-ghost btn-sm" type="button">
-                                Recarregar
-                            </button>
-                            <button id="btn-config-save" class="btn btn-primary btn-sm" type="button">
-                                Salvar configurações
-                            </button>
+                            <button id="btn-config-reload" class="btn-glass btn-sm" type="button">Recarregar</button>
+                            <button id="btn-config-save" class="btn-solid btn-sm" type="button">Salvar ajustes</button>
                         </div>
                     </div>
 
-                    <div id="config-readonly-banner" class="alert alert-warn hidden">
-                        A escrita de configurações está desabilitada nesta instância da API. Inicie o painel com
-                        <code>npm run ui</code> ou <code>Iniciar Painel.bat</code> (ou defina
-                        <code>API_ALLOW_CONFIG_WRITE=true</code> no <code>.env</code>).
+                    <div id="config-readonly-banner" class="glass-alert hidden">
+                        A escrita de configurações está desabilitada nesta instância. Abra com
+                        <code>Iniciar Painel.bat</code> ou <code>npm run ui</code> (ou defina
+                        <code>API_ALLOW_CONFIG_WRITE=true</code>).
                     </div>
 
-                    <form id="config-form" class="config-grid">
-                        <fieldset class="card">
-                            <legend>Geral e Execução</legend>
-                            <div class="field-row">
+                    <form id="config-form" class="settings-grid">
+                        <fieldset class="glass-card">
+                            <legend>Geral &amp; Execução</legend>
+                            <div class="setting-row">
                                 <label for="cfg-rewardsMode">Modo de execução</label>
-                                <select id="cfg-rewardsMode" class="input">
+                                <select id="cfg-rewardsMode" class="glass-input">
                                     <option value="browser">Navegador (browser)</option>
                                     <option value="api">API HTTP (api)</option>
                                 </select>
                             </div>
-                            <div class="field-row">
+                            <div class="setting-row">
                                 <label for="cfg-clusters">Contas simultâneas (clusters)</label>
-                                <input id="cfg-clusters" class="input" type="number" min="1" max="16" />
+                                <input id="cfg-clusters" class="glass-input" type="number" min="1" max="16" />
                             </div>
-                            <div class="field-row">
+                            <div class="setting-row">
                                 <label for="cfg-globalTimeout">Timeout global</label>
-                                <input id="cfg-globalTimeout" class="input" type="text" placeholder="30sec" />
+                                <input id="cfg-globalTimeout" class="glass-input" type="text" placeholder="30sec" />
                             </div>
-                            <div class="switch-list">
-                                <label class="switch-row">
+                            <div class="ios-switch-list">
+                                <label class="ios-switch-row">
                                     <span>Modo oculto (headless — sem janela visível)</span>
                                     <input id="cfg-headless" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Ativar proteção de streak automaticamente</span>
+                                <label class="ios-switch-row">
+                                    <span>Proteção de streak automática</span>
                                     <input id="cfg-ensureStreakProtection" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Resgatar recompensas de punchcards concluídos</span>
+                                <label class="ios-switch-row">
+                                    <span>Resgatar punchcards concluídos</span>
                                     <input id="cfg-autoClaimPunchcardRewards" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Pular tarefas sem pontos (0 pts)</span>
+                                <label class="ios-switch-row">
+                                    <span>Pular tarefas de 0 pontos</span>
                                     <input id="cfg-skipNonPointTasks" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Continuar após aviso de bot da Microsoft</span>
+                                <label class="ios-switch-row">
+                                    <span>Continuar após aviso de bot</span>
                                     <input id="cfg-continueOnBotWarning" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Logs detalhados (debugLogs)</span>
                                     <input id="cfg-debugLogs" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Salvar capturas de erro (errorDiagnostics)</span>
+                                <label class="ios-switch-row">
+                                    <span>Capturas de erro (errorDiagnostics)</span>
                                     <input id="cfg-errorDiagnostics" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
                             </div>
                         </fieldset>
 
-                        <fieldset class="card">
+                        <fieldset class="glass-card">
                             <legend>Intervalos (Delays)</legend>
-                            <div class="delay-grid">
-                                <div class="field-group">
+                            <div class="delay-stack">
+                                <div class="delay-item">
                                     <label>Entre contas (accountDelay)</label>
-                                    <div class="pair">
-                                        <input id="cfg-accountDelay-min" class="input" type="text" placeholder="1min" />
+                                    <div class="delay-pair">
+                                        <input
+                                            id="cfg-accountDelay-min"
+                                            class="glass-input"
+                                            type="text"
+                                            placeholder="1min"
+                                        />
                                         <span>até</span>
-                                        <input id="cfg-accountDelay-max" class="input" type="text" placeholder="3min" />
+                                        <input
+                                            id="cfg-accountDelay-max"
+                                            class="glass-input"
+                                            type="text"
+                                            placeholder="3min"
+                                        />
                                     </div>
                                 </div>
-                                <div class="field-group">
+                                <div class="delay-item">
                                     <label>Entre tarefas (taskDelay)</label>
-                                    <div class="pair">
-                                        <input id="cfg-taskDelay-min" class="input" type="text" placeholder="15sec" />
+                                    <div class="delay-pair">
+                                        <input
+                                            id="cfg-taskDelay-min"
+                                            class="glass-input"
+                                            type="text"
+                                            placeholder="15sec"
+                                        />
                                         <span>até</span>
-                                        <input id="cfg-taskDelay-max" class="input" type="text" placeholder="30sec" />
+                                        <input
+                                            id="cfg-taskDelay-max"
+                                            class="glass-input"
+                                            type="text"
+                                            placeholder="30sec"
+                                        />
                                     </div>
                                 </div>
-                                <div class="field-group">
+                                <div class="delay-item">
                                     <label>Entre buscas (searchDelay)</label>
-                                    <div class="pair">
-                                        <input id="cfg-searchDelay-min" class="input" type="text" placeholder="30sec" />
+                                    <div class="delay-pair">
+                                        <input
+                                            id="cfg-searchDelay-min"
+                                            class="glass-input"
+                                            type="text"
+                                            placeholder="30sec"
+                                        />
                                         <span>até</span>
-                                        <input id="cfg-searchDelay-max" class="input" type="text" placeholder="1min" />
+                                        <input
+                                            id="cfg-searchDelay-max"
+                                            class="glass-input"
+                                            type="text"
+                                            placeholder="1min"
+                                        />
                                     </div>
                                 </div>
-                                <div class="field-group">
+                                <div class="delay-item">
                                     <label>Leitura de artigos (readDelay)</label>
-                                    <div class="pair">
-                                        <input id="cfg-readDelay-min" class="input" type="text" placeholder="30sec" />
+                                    <div class="delay-pair">
+                                        <input
+                                            id="cfg-readDelay-min"
+                                            class="glass-input"
+                                            type="text"
+                                            placeholder="30sec"
+                                        />
                                         <span>até</span>
-                                        <input id="cfg-readDelay-max" class="input" type="text" placeholder="1min" />
+                                        <input
+                                            id="cfg-readDelay-max"
+                                            class="glass-input"
+                                            type="text"
+                                            placeholder="1min"
+                                        />
                                     </div>
                                 </div>
                             </div>
                         </fieldset>
 
-                        <fieldset class="card">
+                        <fieldset class="glass-card">
                             <legend>Atividades (Workers)</legend>
-                            <div class="switch-list two-col">
-                                <label class="switch-row">
+                            <div class="ios-switch-list two-col">
+                                <label class="ios-switch-row">
                                     <span>Daily Set</span>
                                     <input id="cfg-w-doDailySet" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Mais promoções</span>
                                     <input id="cfg-w-doMorePromotions" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Resgatar pontos bônus</span>
+                                <label class="ios-switch-row">
+                                    <span>Pontos bônus</span>
                                     <input id="cfg-w-doClaimBonusPoints" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Punchcards / Quests</span>
+                                <label class="ios-switch-row">
+                                    <span>Punchcards</span>
                                     <input id="cfg-w-doPunchCards" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Promoções do App</span>
+                                <label class="ios-switch-row">
+                                    <span>Promoções App</span>
                                     <input id="cfg-w-doAppPromotions" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Check-In Diário (App)</span>
+                                <label class="ios-switch-row">
+                                    <span>Check-In Diário</span>
                                     <input id="cfg-w-doDailyCheckIn" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Read to Earn (MSN)</span>
+                                <label class="ios-switch-row">
+                                    <span>Read to Earn</span>
                                     <input id="cfg-w-doReadToEarn" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Buscas Desktop</span>
                                     <input id="cfg-w-doDesktopSearch" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Buscas Mobile</span>
                                     <input id="cfg-w-doMobileSearch" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Buscas Bônus</span>
                                     <input id="cfg-w-doBonusSearches" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Ativar Search Perk</span>
+                                <label class="ios-switch-row">
+                                    <span>Search Perk</span>
                                     <input id="cfg-w-doActivateSearchPerk" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Visual Search</span>
                                     <input id="cfg-w-doVisualSearch" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Atividades URL Reward</span>
+                                <label class="ios-switch-row">
+                                    <span>URL Reward</span>
                                     <input id="cfg-a-urlReward" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Atividades Explore on Bing</span>
+                                <label class="ios-switch-row">
+                                    <span>Explore on Bing</span>
                                     <input id="cfg-a-searchOnBing" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
                             </div>
                         </fieldset>
 
-                        <fieldset class="card">
-                            <legend>Buscas e Experimentos</legend>
-                            <div class="field-row">
+                        <fieldset class="glass-card">
+                            <legend>Buscas &amp; Experimentos</legend>
+                            <div class="setting-row">
                                 <label for="cfg-maxSearchOnBingAttempts">Tentativas Explore on Bing</label>
-                                <input id="cfg-maxSearchOnBingAttempts" class="input" type="number" min="1" max="20" />
+                                <input
+                                    id="cfg-maxSearchOnBingAttempts"
+                                    class="glass-input"
+                                    type="number"
+                                    min="1"
+                                    max="20"
+                                />
                             </div>
-                            <div class="field-row">
+                            <div class="setting-row">
                                 <label for="cfg-maxBonusSearches">Máximo de buscas bônus</label>
-                                <input id="cfg-maxBonusSearches" class="input" type="number" min="0" max="1000" />
+                                <input id="cfg-maxBonusSearches" class="glass-input" type="number" min="0" max="1000" />
                             </div>
-                            <div class="switch-list">
-                                <label class="switch-row">
+                            <div class="ios-switch-list">
+                                <label class="ios-switch-row">
                                     <span>Buscas paralelas (Desktop + Mobile juntos)</span>
                                     <input id="cfg-s-parallelSearching" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Agrupar tópicos relacionados (clusterSearch)</span>
                                     <input id="cfg-s-clusterSearch" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Usar idioma/país da conta nas buscas</span>
                                     <input id="cfg-s-useAccountLocale" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Rolar resultados aleatoriamente</span>
                                     <input id="cfg-s-scrollRandomResults" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Clicar em resultados aleatórios</span>
                                     <input id="cfg-s-clickRandomResults" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Buscar mesmo sem pontos restantes</span>
                                     <input id="cfg-s-runOnZeroPoints" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
-                                    <span>Experimental: bloquear imagens/mídia (blockMedia)</span>
+                                <label class="ios-switch-row">
+                                    <span>Experimental: bloquear imagens/mídia</span>
                                     <input id="cfg-e-blockMedia" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Experimental: Edge Browsing em segundo plano</span>
                                     <input id="cfg-e-edgeBrowsing" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
-                                <label class="switch-row">
+                                <label class="ios-switch-row">
                                     <span>Experimental: relatório API de streak do Bing</span>
                                     <input id="cfg-e-browserSearchApiReport" type="checkbox" />
+                                    <span class="ios-track"></span>
                                 </label>
                             </div>
                         </fieldset>
                     </form>
                 </section>
 
-                <!-- HISTORY & DIAGNOSTICS TAB -->
+                <!-- =========================================================
+                     TAB 5: HISTÓRICO & DIAGNÓSTICOS
+                     ========================================================= -->
                 <section id="tab-history" class="tab-panel">
-                    <div class="section-header">
-                        <h2>Histórico de execuções</h2>
-                        <button id="btn-refresh-history" class="btn btn-ghost btn-sm" type="button">Atualizar</button>
+                    <div class="shelf-head">
+                        <div>
+                            <h2>Histórico de Execuções</h2>
+                            <p class="shelf-sub">Resumo das últimas rodadas e capturas de diagnóstico.</p>
+                        </div>
+                        <button id="btn-refresh-history" class="btn-glass btn-sm" type="button">Atualizar</button>
                     </div>
-                    <div id="history-list" class="history-list">
-                        <div class="empty-state">Carregando histórico...</div>
+                    <div id="history-list" class="stack-list">
+                        <div class="glass-empty">Carregando histórico...</div>
                     </div>
 
-                    <div class="section-header mt-lg">
-                        <h2>Diagnósticos de erro</h2>
+                    <div class="shelf-head mt-xl">
+                        <div>
+                            <h2>Diagnósticos de Erro</h2>
+                        </div>
                     </div>
-                    <div id="diagnostics-list" class="diagnostics-list">
-                        <div class="empty-state">Nenhum diagnóstico capturado.</div>
+                    <div id="diagnostics-list" class="stack-list">
+                        <div class="glass-empty">Nenhuma captura de diagnóstico encontrada.</div>
                     </div>
                 </section>
             </main>
         </div>
 
-        <!-- ACCOUNT MODAL -->
+        <!-- Floating Apple TV "Now Playing" Dynamic Dock -->
+        <div class="dock-anchor">
+            <div id="now-playing-dock" class="atv-dock">
+                <div class="dock-left">
+                    <div id="dock-orb" class="dock-orb">
+                        <span id="dock-dot" class="status-dot dot-muted"></span>
+                    </div>
+                    <div class="dock-copy">
+                        <div id="dock-title" class="dock-title">Última atividade · Pronto</div>
+                        <div id="dock-log" class="dock-log">Aguardando eventos ao vivo...</div>
+                    </div>
+                </div>
+                <div class="dock-actions">
+                    <span id="dock-meta" class="dock-meta tabular hidden"></span>
+                    <button id="btn-dock-console" class="btn-glass btn-sm" type="button">Ver console</button>
+                    <button id="btn-dock-action" class="btn-solid btn-sm" type="button">Iniciar</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ACCOUNT MODAL (visionOS Liquid Glass Sheet) -->
         <div
             id="account-modal"
             class="modal-backdrop hidden"
@@ -440,10 +625,10 @@
             aria-modal="true"
             aria-labelledby="account-modal-title"
         >
-            <div class="modal-card modal-card-lg">
+            <div class="glass-modal modal-lg">
                 <h2 id="account-modal-title">Adicionar conta</h2>
-                <p id="account-modal-sub" class="muted">
-                    Os dados são salvos localmente no arquivo <code>.env</code> e carregados imediatamente.
+                <p id="account-modal-sub" class="modal-sub">
+                    Os dados são salvos localmente no arquivo <code>.env</code> e carregados na hora.
                 </p>
                 <form id="account-form" class="account-form">
                     <div class="form-grid">
@@ -451,7 +636,7 @@
                             <label for="acc-email">E-mail Microsoft *</label>
                             <input
                                 id="acc-email"
-                                class="input"
+                                class="glass-input"
                                 type="email"
                                 placeholder="seuemail@outlook.com"
                                 autocomplete="off"
@@ -463,7 +648,7 @@
                             <label for="acc-password">Senha (opcional)</label>
                             <input
                                 id="acc-password"
-                                class="input"
+                                class="glass-input"
                                 type="password"
                                 placeholder="Deixe vazio para login sem senha"
                                 autocomplete="new-password"
@@ -471,8 +656,9 @@
                             <span id="acc-password-hint" class="field-hint">
                                 Opcional para contas com Authenticator / login manual.
                             </span>
-                            <label id="acc-clear-password-wrap" class="toggle-inline hidden">
+                            <label id="acc-clear-password-wrap" class="ios-switch-inline hidden">
                                 <input id="acc-clear-password" type="checkbox" />
+                                <span class="ios-track"></span>
                                 <span>Remover senha salva</span>
                             </label>
                         </div>
@@ -481,7 +667,7 @@
                             <label for="acc-totp">Segredo TOTP 2FA (opcional)</label>
                             <input
                                 id="acc-totp"
-                                class="input"
+                                class="glass-input"
                                 type="password"
                                 placeholder="Chave Base32 do Authenticator"
                                 autocomplete="off"
@@ -489,8 +675,9 @@
                             <span id="acc-totp-hint" class="field-hint"
                                 >Usado para gerar códigos 2FA automaticamente.</span
                             >
-                            <label id="acc-clear-totp-wrap" class="toggle-inline hidden">
+                            <label id="acc-clear-totp-wrap" class="ios-switch-inline hidden">
                                 <input id="acc-clear-totp" type="checkbox" />
+                                <span class="ios-track"></span>
                                 <span>Remover TOTP salvo</span>
                             </label>
                         </div>
@@ -499,7 +686,7 @@
                             <label for="acc-recovery">E-mail de recuperação (opcional)</label>
                             <input
                                 id="acc-recovery"
-                                class="input"
+                                class="glass-input"
                                 type="email"
                                 placeholder="recuperacao@exemplo.com"
                                 autocomplete="off"
@@ -508,38 +695,50 @@
 
                         <div class="field-stack">
                             <label for="acc-geo">País (GEO_LOCALE)</label>
-                            <input id="acc-geo" class="input" type="text" value="auto" placeholder="auto, BR, US..." />
-                            <span class="field-hint"
-                                >Use <code>auto</code> ou sigla de 2 letras (ex.: <code>BR</code>).</span
-                            >
+                            <input
+                                id="acc-geo"
+                                class="glass-input"
+                                type="text"
+                                value="auto"
+                                placeholder="auto, BR, US..."
+                            />
+                            <span class="field-hint">Use <code>auto</code> ou sigla (ex.: <code>BR</code>).</span>
                         </div>
 
                         <div class="field-stack">
-                            <label for="acc-lang">Idioma do navegador (LANG_CODE)</label>
-                            <input id="acc-lang" class="input" type="text" value="pt-BR" placeholder="pt-BR, en..." />
+                            <label for="acc-lang">Idioma (LANG_CODE)</label>
+                            <input
+                                id="acc-lang"
+                                class="glass-input"
+                                type="text"
+                                value="pt-BR"
+                                placeholder="pt-BR, en..."
+                            />
                             <span class="field-hint">Tag BCP 47 (ex.: <code>pt-BR</code>, <code>en</code>).</span>
                         </div>
                     </div>
 
-                    <div class="switch-list two-col">
-                        <label class="switch-row">
+                    <div class="ios-switch-list two-col">
+                        <label class="ios-switch-row">
                             <span>Salvar fingerprint Desktop</span>
                             <input id="acc-fp-desktop" type="checkbox" checked />
+                            <span class="ios-track"></span>
                         </label>
-                        <label class="switch-row">
+                        <label class="ios-switch-row">
                             <span>Salvar fingerprint Mobile</span>
                             <input id="acc-fp-mobile" type="checkbox" checked />
+                            <span class="ios-track"></span>
                         </label>
                     </div>
 
-                    <details id="acc-proxy-details" class="proxy-box">
+                    <details id="acc-proxy-details" class="proxy-drawer">
                         <summary>Configurações de Proxy (opcional)</summary>
                         <div class="form-grid proxy-fields">
                             <div class="field-stack">
                                 <label for="acc-proxy-url">URL do Proxy</label>
                                 <input
                                     id="acc-proxy-url"
-                                    class="input"
+                                    class="glass-input"
                                     type="text"
                                     placeholder="http://host ou socks5://host"
                                 />
@@ -548,7 +747,7 @@
                                 <label for="acc-proxy-port">Porta</label>
                                 <input
                                     id="acc-proxy-port"
-                                    class="input"
+                                    class="glass-input"
                                     type="number"
                                     min="0"
                                     max="65535"
@@ -557,32 +756,34 @@
                             </div>
                             <div class="field-stack">
                                 <label for="acc-proxy-user">Usuário</label>
-                                <input id="acc-proxy-user" class="input" type="text" autocomplete="off" />
+                                <input id="acc-proxy-user" class="glass-input" type="text" autocomplete="off" />
                             </div>
                             <div class="field-stack">
                                 <label for="acc-proxy-pass">Senha do Proxy</label>
                                 <input
                                     id="acc-proxy-pass"
-                                    class="input"
+                                    class="glass-input"
                                     type="password"
                                     placeholder="Opcional"
                                     autocomplete="new-password"
                                 />
-                                <label id="acc-clear-proxy-pass-wrap" class="toggle-inline hidden">
+                                <label id="acc-clear-proxy-pass-wrap" class="ios-switch-inline hidden">
                                     <input id="acc-clear-proxy-pass" type="checkbox" />
+                                    <span class="ios-track"></span>
                                     <span>Remover senha do proxy</span>
                                 </label>
                             </div>
                         </div>
-                        <label class="switch-row">
+                        <label class="ios-switch-row">
                             <span>Usar proxy também em requisições HTTP (PROXY_HTTP)</span>
                             <input id="acc-proxy-http" type="checkbox" />
+                            <span class="ios-track"></span>
                         </label>
                     </details>
 
                     <div class="modal-actions">
-                        <button id="btn-account-cancel" class="btn btn-ghost" type="button">Cancelar</button>
-                        <button id="btn-account-submit" class="btn btn-primary" type="submit">Salvar conta</button>
+                        <button id="btn-account-cancel" class="btn-glass" type="button">Cancelar</button>
+                        <button id="btn-account-submit" class="btn-solid" type="submit">Salvar conta</button>
                     </div>
                 </form>
             </div>
@@ -596,16 +797,17 @@
             aria-modal="true"
             aria-labelledby="delete-account-title"
         >
-            <div class="modal-card">
+            <div class="glass-modal">
                 <h2 id="delete-account-title">Remover conta</h2>
-                <p id="delete-account-text" class="muted">Tem certeza que deseja remover esta conta?</p>
-                <label class="switch-row mt-sm">
+                <p id="delete-account-text" class="modal-sub">Tem certeza que deseja remover esta conta?</p>
+                <label class="ios-switch-row mt-md">
                     <span>Também apagar sessões salvas (cookies)</span>
                     <input id="delete-account-sessions" type="checkbox" checked />
+                    <span class="ios-track"></span>
                 </label>
                 <div class="modal-actions">
-                    <button id="btn-delete-cancel" class="btn btn-ghost" type="button">Cancelar</button>
-                    <button id="btn-delete-confirm" class="btn btn-danger" type="button">Remover conta</button>
+                    <button id="btn-delete-cancel" class="btn-glass" type="button">Cancelar</button>
+                    <button id="btn-delete-confirm" class="btn-danger-glass" type="button">Remover conta</button>
                 </div>
             </div>
         </div>
@@ -618,24 +820,24 @@
             aria-modal="true"
             aria-labelledby="token-title"
         >
-            <div class="modal-card">
+            <div class="glass-modal">
                 <h2 id="token-title">Autenticação da API</h2>
-                <p class="muted">
-                    Esta instância exige o <code>API_TOKEN</code> definido no arquivo <code>.env</code>. O token fica
-                    salvo apenas neste navegador.
+                <p class="modal-sub">
+                    Informe o <code>API_TOKEN</code> definido no <code>.env</code>. O token fica salvo apenas neste
+                    navegador.
                 </p>
                 <form id="token-form">
                     <input
                         id="token-input"
-                        class="input"
+                        class="glass-input mt-md"
                         type="password"
                         placeholder="Cole o seu API_TOKEN..."
                         autocomplete="off"
                         required
                     />
                     <div class="modal-actions">
-                        <button id="btn-token-cancel" class="btn btn-ghost" type="button">Cancelar</button>
-                        <button class="btn btn-primary" type="submit">Conectar</button>
+                        <button id="btn-token-cancel" class="btn-glass" type="button">Cancelar</button>
+                        <button class="btn-solid" type="submit">Conectar</button>
                     </div>
                 </form>
             </div>

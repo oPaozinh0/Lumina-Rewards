@@ -1,6 +1,8 @@
 ;(() => {
     const TOKEN_STORAGE_KEY = 'mrs_ui_api_token'
     const MAX_CLIENT_LOGS = 800
+    const OUTER_RING_CIRCUMFERENCE = 414.7
+    const INNER_RING_CIRCUMFERENCE = 326.7
 
     const state = {
         token: localStorage.getItem(TOKEN_STORAGE_KEY) || '',
@@ -30,13 +32,11 @@
 
     function toast(message, kind = 'ok') {
         const container = $('toast-container')
-        const el = document.createElement('div')
-        el.className = `toast toast-${kind}`
-        el.textContent = message
-        container.appendChild(el)
-        setTimeout(() => {
-            el.remove()
-        }, 4200)
+        const node = document.createElement('div')
+        node.className = `toast toast-${kind}`
+        node.textContent = message
+        container.appendChild(node)
+        setTimeout(() => node.remove(), 4200)
     }
 
     function authHeaders(extra = {}) {
@@ -69,8 +69,7 @@
             data = { raw: text }
         }
         if (!res.ok) {
-            const msg = data?.error || data?.message || `HTTP ${res.status}`
-            throw new Error(msg)
+            throw new Error(data?.error || data?.message || `HTTP ${res.status}`)
         }
         return { data, etag: res.headers.get('ETag') }
     }
@@ -115,31 +114,31 @@
         const h = Math.floor(sec / 3600)
         const m = Math.floor((sec % 3600) / 60)
         const s = sec % 60
-        if (h > 0) return `API ativa há ${h}h ${m}m`
-        if (m > 0) return `API ativa há ${m}m ${s}s`
-        return `API ativa há ${s}s`
+        if (h > 0) return `${h}h ${m}m`
+        if (m > 0) return `${m}m ${s}s`
+        return `${s}s`
     }
 
     function translateState(raw) {
         switch (raw) {
             case 'idle':
-                return 'Parado'
+                return 'Pronto'
             case 'starting':
                 return 'Iniciando'
             case 'running':
-                return 'Em execução'
+                return 'Executando'
             case 'stopping':
                 return 'Parando'
             default:
-                return raw || 'Desconhecido'
+                return raw || 'Pronto'
         }
     }
 
-    function statusPillClass(status) {
-        if (status === 'completed') return 'pill-ok'
-        if (status === 'partial' || status === 'cancelled') return 'pill-warn'
-        if (status === 'failed' || status === 'interrupted') return 'pill-err'
-        return 'pill-muted'
+    function statusChipClass(status) {
+        if (status === 'completed') return 'chip-ok'
+        if (status === 'partial' || status === 'cancelled' || status === 'running') return 'chip-warn'
+        if (status === 'failed' || status === 'interrupted') return 'chip-err'
+        return 'chip-muted'
     }
 
     function translateOutcome(status) {
@@ -152,7 +151,7 @@
             skipped: 'Pulado',
             running: 'Rodando'
         }
-        return map[status] || status || '—'
+        return map[status] || status || 'Aguardando'
     }
 
     function el(tag, className, text) {
@@ -162,64 +161,212 @@
         return node
     }
 
-    function renderStatus() {
-        const st = state.status
-        if (!st) return
-        const procState = st.state || 'idle'
-        const badge = $('bot-state-badge')
-        badge.textContent = translateState(procState)
-        badge.className = `state-badge state-${procState}`
+    function attachTilt(card) {
+        card.addEventListener('mousemove', event => {
+            const rect = card.getBoundingClientRect()
+            if (!rect.width || !rect.height) return
+            const x = (event.clientX - rect.left) / rect.width
+            const y = (event.clientY - rect.top) / rect.height
+            const rotY = (x - 0.5) * 10
+            const rotX = (0.5 - y) * 8
+            card.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`)
+            card.style.setProperty('--my', `${(y * 100).toFixed(1)}%`)
+            card.style.transform = `rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(1.028)`
+        })
+        card.addEventListener('mouseleave', () => {
+            card.style.transform = 'rotateX(0deg) rotateY(0deg) scale(1)'
+        })
+    }
 
-        const isIdle = procState === 'idle' && !st.shuttingDown
+    function firstAvailableSession() {
+        for (const acc of state.accounts) {
+            const desktop = state.sessions.find(
+                s => s.email.toLowerCase() === acc.email.toLowerCase() && s.platform === 'desktop' && s.hasStorageState
+            )
+            if (desktop) return { email: acc.email, platform: 'desktop' }
+            const mobile = state.sessions.find(
+                s => s.email.toLowerCase() === acc.email.toLowerCase() && s.platform === 'mobile' && s.hasStorageState
+            )
+            if (mobile) return { email: acc.email, platform: 'mobile' }
+        }
+        const fallback = state.sessions.find(s => s.hasStorageState)
+        return fallback ? { email: fallback.email, platform: fallback.platform } : null
+    }
+
+    function renderHeroAndStatus() {
+        const st = state.status
+        const procState = st?.state || 'idle'
+        const isIdle = procState === 'idle' && !st?.shuttingDown
         const isActive = procState === 'running' || procState === 'starting'
+
+        document.body.classList.toggle('is-running', isActive)
+        document.body.classList.toggle('is-stopping', procState === 'stopping')
+
+        $('state-pill-label').textContent = translateState(procState)
+        $('state-pill-dot').className = `status-dot ${
+            isActive ? 'dot-ok' : procState === 'stopping' ? 'dot-warn' : 'dot-muted'
+        }`
+
         $('btn-start-all').disabled = !isIdle || state.accounts.length === 0
-        $('btn-restart').disabled = st.shuttingDown || procState === 'stopping' || state.accounts.length === 0
+        $('btn-start-label').textContent = isActive ? 'Coletando...' : 'Iniciar coleta'
+        $('btn-stop').classList.toggle('hidden', !isActive)
         $('btn-stop').disabled = !isActive
+        $('btn-restart').disabled = Boolean(st?.shuttingDown) || procState === 'stopping' || state.accounts.length === 0
+
         const canEditAccounts = isIdle && state.accountsWritable
         $('btn-add-account').disabled = !canEditAccounts
         $('btn-add-account-sessions').disabled = !canEditAccounts
 
-        const banner = $('live-banner')
-        const run = st.run
-        if (!isIdle && run) {
-            banner.classList.remove('hidden')
-            const opLabel = run.operation === 'session-regeneration' ? 'Regenerando sessões' : 'Executando Rewards'
-            $('live-banner-title').textContent = run.live?.currentAccount
-                ? `${opLabel} — ${run.live.currentAccount}`
-                : opLabel
+        const quickSession = firstAvailableSession()
+        $('btn-quick-redeem').disabled = !quickSession
+
+        // Hero Chips
+        const activeSessions = state.sessions.filter(s => s.hasStorageState).length
+        $('hero-chip-accounts').textContent = `${state.accounts.length} ${
+            state.accounts.length === 1 ? 'conta' : 'contas'
+        }`
+        const modeText = state.config
+            ? `Modo ${state.config.rewardsMode === 'api' ? 'API' : 'Browser'} · ${
+                  state.config.headless ? 'Oculto' : 'Janela visível'
+              }`
+            : 'Modo Browser'
+        $('hero-chip-mode').textContent = modeText
+        $('hero-chip-sessions').textContent = `${activeSessions} ${
+            activeSessions === 1 ? 'sessão salva' : 'sessões salvas'
+        }`
+
+        // Combined balance & gain
+        const liveByEmail = new Map((state.points?.accounts || []).map(a => [a.email.toLowerCase(), a]))
+        let totalBalance = 0
+        let hasBalance = false
+        for (const acc of state.accounts) {
+            const live = liveByEmail.get(acc.email.toLowerCase())
+            const bal = live?.balance ?? acc.pointsProgress ?? null
+            if (typeof bal === 'number' && Number.isFinite(bal)) {
+                totalBalance += bal
+                hasBalance = true
+            }
+        }
+        const collected = state.points?.collected ?? st?.run?.collected ?? state.history?.[0]?.collected ?? 0
+
+        if (hasBalance) {
+            $('hero-metric-label').textContent = 'Saldo combinado'
+            $('hero-balance').textContent = formatNumber(totalBalance)
+            $('hero-gain').textContent = `+${formatNumber(collected)} pts ${isActive ? 'agora' : 'na última execução'}`
+        } else {
+            $('hero-metric-label').textContent = isActive ? 'Pontos coletados agora' : 'Última coleta'
+            $('hero-balance').textContent = `+${formatNumber(collected)}`
+            $('hero-gain').textContent = state.accounts.length
+                ? `${activeSessions}/${state.accounts.length * 2} sessões prontas`
+                : 'Adicione sua primeira conta'
+        }
+
+        // Dynamic Hero Description
+        const run = st?.run
+        if (isActive && run) {
             if (run.pendingDelay) {
-                $('live-banner-sub').textContent =
-                    `Aguardando ${run.pendingDelay.seconds}s antes de iniciar ${run.pendingDelay.nextEmail || 'próxima conta'}...`
+                $('hero-description').textContent = `Aguardando ${run.pendingDelay.seconds}s antes de iniciar ${
+                    run.pendingDelay.nextEmail || 'a próxima conta'
+                }...`
             } else {
+                const op = run.operation === 'session-regeneration' ? 'Regenerando sessões' : 'Coletando Rewards'
+                const who = run.live?.currentAccount ? ` em ${run.live.currentAccount}` : ''
                 const seen = run.accountsSeen ?? 0
                 const total = run.accountsTotal ?? state.accounts.length
-                $('live-banner-sub').textContent = `Contas processadas: ${seen}/${total}`
+                $('hero-description').textContent = `${op}${who} · Progresso de contas: ${seen}/${total}.`
             }
-            const gained = run.collected ?? run.live?.gained ?? 0
-            $('live-banner-meta').textContent = `+${formatNumber(gained)} pts | PID ${st.pid ?? '—'}`
+        } else if (!state.accounts.length) {
+            $('hero-description').textContent =
+                'Nenhuma conta configurada ainda. Clique em "+ Adicionar conta" para começar direto por aqui.'
         } else {
-            banner.classList.add('hidden')
+            $('hero-description').textContent =
+                'Daily Set, Check-In do Bing App, Read to Earn e buscas prontos. Inicie todas as contas ou abra o navegador já logado para resgatar prêmios.'
+        }
+
+        // Dual Optical Activity Rings
+        const expectedSessions = Math.max(1, state.accounts.length * 2)
+        const sessionRatio = Math.min(1, activeSessions / expectedSessions)
+
+        let completedTasks = 0
+        let totalTasks = 0
+        for (const acc of state.accounts) {
+            const live = liveByEmail.get(acc.email.toLowerCase())
+            const counts = live?.completion?.counts || acc.lastCompletion?.counts
+            if (counts) {
+                completedTasks += counts.completed || 0
+                totalTasks += (counts.completed || 0) + (counts.incomplete || 0)
+            }
+        }
+        const outerRatio = totalTasks > 0 ? Math.min(1, completedTasks / totalTasks) : sessionRatio
+        const outerPct = Math.round(outerRatio * 100)
+
+        $('ring-outer').style.strokeDashoffset = String((OUTER_RING_CIRCUMFERENCE * (1 - outerRatio)).toFixed(1))
+        $('ring-inner').style.strokeDashoffset = String((INNER_RING_CIRCUMFERENCE * (1 - sessionRatio)).toFixed(1))
+        $('ring-value').textContent = `${outerPct}%`
+        $('ring-caption').textContent = totalTasks > 0 ? 'Tarefas' : 'Sessões'
+        $('legend-outer-label').textContent =
+            totalTasks > 0 ? `Tarefas (${completedTasks}/${totalTasks})` : `Prontidão (${outerPct}%)`
+        $('legend-inner-label').textContent = `Sessões (${activeSessions}/${state.accounts.length * 2})`
+
+        renderDock()
+    }
+
+    function renderDock() {
+        const st = state.status
+        const procState = st?.state || 'idle'
+        const isActive = procState === 'running' || procState === 'starting'
+        const run = st?.run
+
+        $('dock-dot').className = `status-dot ${
+            isActive ? 'dot-ok' : procState === 'stopping' ? 'dot-warn' : 'dot-muted'
+        }`
+
+        if (isActive && run) {
+            const who = run.live?.currentAccount || 'em andamento'
+            $('dock-title').textContent =
+                run.operation === 'session-regeneration' ? `Agora · Regenerando sessões (${who})` : `Agora · ${who}`
+            const gained = run.collected ?? run.live?.gained ?? 0
+            $('dock-meta').textContent = `+${formatNumber(gained)} pts`
+            $('dock-meta').classList.remove('hidden')
+        } else {
+            $('dock-title').textContent = run?.finished
+                ? `Última execução · ${translateOutcome(run.status)}`
+                : 'Pronto · Painel conectado ao vivo'
+            $('dock-meta').classList.add('hidden')
+        }
+
+        const latest = state.logs[state.logs.length - 1]
+        if (latest) {
+            const tag = [latest.platform, latest.title].filter(Boolean).join(':')
+            $('dock-log').textContent = `${tag ? `[${tag}] ` : ''}${latest.message ?? latest.raw ?? ''}`
+        } else {
+            $('dock-log').textContent = 'Nenhum evento recente — clique em Iniciar coleta para começar.'
+        }
+
+        const actionBtn = $('btn-dock-action')
+        if (isActive) {
+            actionBtn.textContent = 'Parar'
+            actionBtn.className = 'btn-danger-glass btn-sm'
+            actionBtn.disabled = false
+        } else {
+            actionBtn.textContent = 'Iniciar'
+            actionBtn.className = 'btn-solid btn-sm'
+            actionBtn.disabled = procState !== 'idle' || state.accounts.length === 0
         }
     }
 
-    function renderKpis() {
-        $('kpi-accounts').textContent = String(state.accounts.length)
-        const activeSessions = state.sessions.filter(s => s.hasStorageState).length
-        $('kpi-sessions').textContent = String(activeSessions)
-        $('kpi-sessions-sub').textContent = `${state.sessions.length} registro(s) no banco`
-
-        const collected = state.points?.collected ?? state.status?.run?.collected ?? state.history?.[0]?.collected ?? 0
-        $('kpi-points').textContent = `+${formatNumber(collected)}`
-        $('kpi-points-sub').textContent = state.points?.live
-            ? 'execução em andamento'
-            : state.status?.run?.finished
-              ? `última execução (${translateOutcome(state.status.run.status)})`
-              : 'última execução'
-
-        if (state.config) {
-            $('kpi-mode').textContent = state.config.rewardsMode === 'api' ? 'API' : 'Browser'
-            $('kpi-mode-sub').textContent = state.config.headless ? 'janela oculta (headless)' : 'janela visível'
-        }
+    function buildMeterRow(label, valueText, pct, color) {
+        const row = el('div', 'meter-row')
+        const labels = el('div', 'meter-labels')
+        labels.appendChild(el('span', '', label))
+        labels.appendChild(el('strong', 'tabular', valueText))
+        const track = el('div', 'meter-track')
+        const fill = el('div', 'meter-fill')
+        fill.style.width = `${Math.max(0, Math.min(100, pct))}%`
+        fill.style.background = color
+        track.appendChild(fill)
+        row.append(labels, track)
+        return row
     }
 
     function renderAccounts() {
@@ -227,20 +374,6 @@
         grid.replaceChildren()
         const isIdle = (state.status?.state || 'idle') === 'idle'
         const canEditAccounts = isIdle && state.accountsWritable
-        if (!state.accounts.length) {
-            const empty = el('div', 'empty-state')
-            empty.appendChild(
-                el('div', '', 'Nenhuma conta configurada ainda. Adicione sua primeira conta Microsoft clicando abaixo.')
-            )
-            if (canEditAccounts) {
-                const btn = el('button', 'btn btn-primary btn-sm mt-sm', '+ Adicionar primeira conta')
-                btn.type = 'button'
-                btn.addEventListener('click', () => openAccountModal(null))
-                empty.appendChild(btn)
-            }
-            grid.appendChild(empty)
-            return
-        }
 
         const liveByEmail = new Map((state.points?.accounts || []).map(a => [a.email.toLowerCase(), a]))
         const sessionsByEmail = new Map()
@@ -250,113 +383,191 @@
             sessionsByEmail.get(key)[s.platform] = s
         }
 
-        for (const acc of state.accounts) {
+        state.accounts.forEach((acc, idx) => {
             const live = liveByEmail.get(acc.email.toLowerCase())
             const sess = sessionsByEmail.get(acc.email.toLowerCase()) || {}
-            const card = el('article', 'account-card')
 
-            const head = el('div', 'account-head')
-            const left = el('div')
-            left.appendChild(el('div', 'account-email', `#${acc.index} · ${acc.email}`))
+            const wrap = el('div', 'poster-wrap')
+            const card = el('article', `poster-card poster-tone-${idx % 4}`)
+            card.appendChild(el('div', 'poster-glare'))
+
+            const body = el('div', 'poster-body')
+
+            // Header
+            const head = el('div', 'poster-head')
+            const idCluster = el('div', 'poster-id')
+            idCluster.appendChild(el('div', 'avatar-glass', `#${acc.index}`))
+            const info = el('div')
+            info.appendChild(el('div', 'poster-email', acc.email))
             const metaParts = [
-                acc.geoLocale ? `Região: ${acc.geoLocale}` : null,
-                acc.langCode ? `Idioma: ${acc.langCode}` : null,
+                acc.geoLocale && acc.geoLocale !== 'auto' ? acc.geoLocale : 'Auto',
+                acc.langCode || 'pt-BR',
                 acc.level ? `Nível ${acc.level}` : null,
-                acc.proxy ? 'Proxy ativo' : null
+                acc.proxy ? 'Proxy' : null
             ].filter(Boolean)
-            left.appendChild(el('div', 'account-meta', metaParts.join(' · ')))
-            head.appendChild(left)
+            info.appendChild(el('div', 'poster-meta', metaParts.join(' · ')))
+            idCluster.appendChild(info)
+            head.appendChild(idCluster)
 
             const accStatus =
                 live?.status || (acc.lastSuccess === true ? 'completed' : acc.lastSuccess === false ? 'partial' : null)
-            head.appendChild(
-                el('span', `pill ${statusPillClass(accStatus)}`, accStatus ? translateOutcome(accStatus) : 'Aguardando')
-            )
-            card.appendChild(head)
+            head.appendChild(el('span', `status-chip ${statusChipClass(accStatus)}`, translateOutcome(accStatus)))
+            body.appendChild(head)
 
-            const stats = el('div', 'account-stats')
+            // Score + clean meters
+            const scoreBlock = el('div')
+            const score = el('div', 'poster-score')
             const balance = live?.balance ?? acc.pointsProgress ?? null
             const collected = live?.collected ?? acc.lastCollected ?? null
-            const s1 = el('div')
-            s1.appendChild(el('div', 'stat-label', 'Saldo'))
-            s1.appendChild(el('div', 'stat-value', balance !== null ? formatNumber(balance) : '—'))
-            const s2 = el('div')
-            s2.appendChild(el('div', 'stat-label', 'Coletado'))
-            s2.appendChild(
-                el('div', 'stat-value accent-emerald', collected !== null ? `+${formatNumber(collected)}` : '—')
+            score.appendChild(el('div', 'poster-balance tabular', balance !== null ? formatNumber(balance) : '—'))
+            score.appendChild(
+                el(
+                    'div',
+                    'poster-gain tabular',
+                    collected !== null ? `+${formatNumber(collected)} pts` : `${acc.runs ?? 0} exec.`
+                )
             )
-            const s3 = el('div')
-            s3.appendChild(el('div', 'stat-label', 'Execuções'))
-            s3.appendChild(el('div', 'stat-value', String(acc.runs ?? 0)))
-            stats.append(s1, s2, s3)
-            card.appendChild(stats)
+            scoreBlock.appendChild(score)
 
-            const tags = el('div', 'tag-row')
-            const addSessPill = (label, row) => {
-                if (row?.hasStorageState) {
-                    tags.appendChild(el('span', 'pill pill-ok', `${label}: ${row.cookieCount ?? '?'} cookies`))
-                } else {
-                    tags.appendChild(el('span', 'pill pill-muted', `${label}: sem sessão`))
-                }
-            }
-            addSessPill('Desktop', sess.desktop)
-            addSessPill('Mobile', sess.mobile)
+            const meters = el('div', 'meter-stack')
+            meters.style.marginTop = '12px'
 
+            const hasDesk = Boolean(sess.desktop?.hasStorageState)
+            const hasMob = Boolean(sess.mobile?.hasStorageState)
+            const sessPct = (hasDesk ? 50 : 0) + (hasMob ? 50 : 0)
+            const sessLabel =
+                hasDesk && hasMob
+                    ? 'Desktop & Mobile'
+                    : hasDesk
+                      ? 'Desktop pronto'
+                      : hasMob
+                        ? 'Mobile pronto'
+                        : 'Sem sessão'
+            meters.appendChild(buildMeterRow('Sessões', sessLabel, sessPct, sessPct === 100 ? '#34d399' : '#38bdf8'))
+
+            const comp = live?.completion?.counts || acc.lastCompletion?.counts
             const streaks = live?.streaks?.length ? live.streaks : acc.streaks || []
-            for (const st of streaks) {
-                const text = `${st.label || st.partner}: ${st.completedDays ?? '?'}/${st.totalDays ?? '?'}${st.completedToday ? ' ✓' : ''}`
-                tags.appendChild(el('span', `pill ${st.completedToday ? 'pill-ok' : 'pill-info'}`, text))
+            if (comp && (comp.completed || comp.incomplete)) {
+                const tot = (comp.completed || 0) + (comp.incomplete || 0)
+                const pct = tot > 0 ? Math.round(((comp.completed || 0) / tot) * 100) : 0
+                meters.appendChild(
+                    buildMeterRow(
+                        'Atividades',
+                        `${comp.completed || 0}/${tot}`,
+                        pct,
+                        comp.incomplete ? '#fbbf24' : '#34d399'
+                    )
+                )
+            } else if (streaks.length) {
+                const s = streaks[0]
+                const pct = s.totalDays ? Math.round(((s.completedDays || 0) / s.totalDays) * 100) : 0
+                meters.appendChild(
+                    buildMeterRow(
+                        s.label || s.partner || 'Streak',
+                        `${s.completedDays ?? 0}/${s.totalDays ?? '?'}${s.completedToday ? ' ✓' : ''}`,
+                        pct,
+                        s.completedToday ? '#34d399' : '#fbbf24'
+                    )
+                )
+            } else {
+                const deskCookies = sess.desktop?.cookieCount ?? 0
+                const mobCookies = sess.mobile?.cookieCount ?? 0
+                meters.appendChild(
+                    buildMeterRow(
+                        'Cookies salvos',
+                        `${deskCookies + mobCookies}`,
+                        Math.min(100, deskCookies + mobCookies > 0 ? 100 : 0),
+                        '#a78bfa'
+                    )
+                )
             }
 
-            const comp = live?.completion || acc.lastCompletion
-            if (comp?.counts) {
-                if (comp.counts.completed) {
-                    tags.appendChild(el('span', 'pill pill-ok', `${comp.counts.completed} ok`))
-                }
-                if (comp.counts.incomplete) {
-                    tags.appendChild(el('span', 'pill pill-warn', `${comp.counts.incomplete} incompletas`))
-                }
-            }
-            card.appendChild(tags)
+            scoreBlock.appendChild(meters)
+            body.appendChild(scoreBlock)
 
             const errText = live?.error || acc.lastError
             if (errText) {
-                card.appendChild(el('div', 'account-error', errText))
+                const errNode = el('div', 'poster-error')
+                errNode.appendChild(el('span', 'poster-error-text', errText))
+                errNode.title = `${errText} (clique para expandir)`
+                errNode.addEventListener('click', () => errNode.classList.toggle('expanded'))
+                body.appendChild(errNode)
             }
 
-            const actions = el('div', 'account-actions')
-            const btnRun = el('button', 'btn btn-primary btn-sm', 'Rodar conta')
+            // Actions (clean 2-row grid: primary Run/Redeem + secondary Login/Edit/Remove)
+            const actions = el('div', 'poster-actions')
+            const primaryRow = el('div', 'poster-actions-primary')
+            const secondaryRow = el('div', 'poster-actions-secondary')
+
+            const btnRun = el('button', 'btn-solid', 'Rodar')
             btnRun.type = 'button'
             btnRun.disabled = !isIdle
             btnRun.addEventListener('click', () => startRun({ accountIndex: acc.index }))
 
-            const btnOpen = el('button', 'btn btn-secondary btn-sm', 'Abrir navegador')
+            const btnOpen = el('button', 'btn-glass', 'Resgatar')
             btnOpen.type = 'button'
-            btnOpen.disabled = !sess.desktop?.hasStorageState && !sess.mobile?.hasStorageState
-            btnOpen.title = 'Abre o Microsoft Rewards já logado (ideal para resgatar prêmios)'
-            btnOpen.addEventListener('click', () =>
-                openSavedSession(acc.email, sess.desktop?.hasStorageState ? 'desktop' : 'mobile')
-            )
+            btnOpen.disabled = !hasDesk && !hasMob
+            btnOpen.title = 'Abre o navegador já logado nesta conta'
+            btnOpen.addEventListener('click', () => openSavedSession(acc.email, hasDesk ? 'desktop' : 'mobile'))
 
-            const btnManual = el('button', 'btn btn-ghost btn-sm', 'Login manual')
+            const btnManual = el('button', 'btn-glass', 'Login')
             btnManual.type = 'button'
             btnManual.disabled = !isIdle
+            btnManual.title = 'Abre login manual (Desktop e Mobile)'
             btnManual.addEventListener('click', () => startManualLogin(acc.email, 'both'))
 
-            const btnEdit = el('button', 'btn btn-ghost btn-sm', 'Editar')
+            const btnEdit = el('button', 'btn-glass', 'Editar')
             btnEdit.type = 'button'
             btnEdit.disabled = !canEditAccounts
             btnEdit.addEventListener('click', () => openAccountModal(acc))
 
-            const btnRemove = el('button', 'btn btn-danger btn-sm', 'Remover')
+            const btnRemove = el('button', 'btn-danger-glass', 'Remover')
             btnRemove.type = 'button'
             btnRemove.disabled = !canEditAccounts
             btnRemove.addEventListener('click', () => openDeleteAccountModal(acc))
 
-            actions.append(btnRun, btnOpen, btnManual, btnEdit, btnRemove)
-            card.appendChild(actions)
-            grid.appendChild(card)
+            primaryRow.append(btnRun, btnOpen)
+            secondaryRow.append(btnManual, btnEdit, btnRemove)
+            actions.append(primaryRow, secondaryRow)
+            body.appendChild(actions)
+            card.appendChild(body)
+            attachTilt(card)
+            wrap.appendChild(card)
+            grid.appendChild(wrap)
+        })
+
+        // Final "+ Adicionar nova conta" 3D Poster Card
+        const addWrap = el('div', 'poster-wrap')
+        const addCard = el('article', 'poster-card poster-add')
+        addCard.setAttribute('role', 'button')
+        addCard.tabIndex = 0
+        addCard.appendChild(el('div', 'poster-glare'))
+        const addOrb = el('div', 'poster-add-orb', '+')
+        const addTitle = el('div', 'poster-email', 'Adicionar nova conta')
+        const addSub = el(
+            'div',
+            'poster-meta',
+            'Salva no .env automaticamente com suporte a senha, TOTP, proxy ou login manual.'
+        )
+        addSub.style.maxWidth = '230px'
+        addCard.append(addOrb, addTitle, addSub)
+        const triggerAdd = () => {
+            if (!canEditAccounts) {
+                toast('Pare a execução atual ou habilite escrita de config para adicionar contas.', 'err')
+                return
+            }
+            openAccountModal(null)
         }
+        addCard.addEventListener('click', triggerAdd)
+        addCard.addEventListener('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                triggerAdd()
+            }
+        })
+        attachTilt(addCard)
+        addWrap.appendChild(addCard)
+        grid.appendChild(addWrap)
     }
 
     function renderSessions() {
@@ -368,7 +579,7 @@
         for (const s of state.sessions) emails.add(s.email)
 
         if (!emails.size) {
-            root.appendChild(el('div', 'empty-state', 'Nenhuma conta ou sessão encontrada.'))
+            root.appendChild(el('div', 'glass-empty', 'Nenhuma conta ou sessão encontrada.'))
             return
         }
 
@@ -384,13 +595,13 @@
             const acc = state.accounts.find(a => a.email.toLowerCase() === email.toLowerCase())
             const rows = byEmail.get(email.toLowerCase()) || {}
 
-            const head = el('div', 'account-head')
+            const head = el('div', 'poster-head')
             const titleBox = el('div')
-            titleBox.appendChild(el('div', 'account-email', acc ? `#${acc.index} · ${email}` : email))
-            titleBox.appendChild(el('div', 'account-meta', acc ? 'Configurada no .env' : 'Apenas em sessions.db'))
+            titleBox.appendChild(el('div', 'poster-email', acc ? `#${acc.index} · ${email}` : email))
+            titleBox.appendChild(el('div', 'poster-meta', acc ? 'Configurada no .env' : 'Apenas em sessions.db'))
             head.appendChild(titleBox)
 
-            const btnDelete = el('button', 'btn btn-danger btn-sm', 'Apagar sessões')
+            const btnDelete = el('button', 'btn-danger-glass btn-sm', 'Apagar sessões')
             btnDelete.type = 'button'
             btnDelete.disabled = !isIdle || (!rows.desktop && !rows.mobile)
             btnDelete.addEventListener('click', () => deleteAccountSessions(email))
@@ -399,44 +610,44 @@
 
             for (const platform of ['desktop', 'mobile']) {
                 const row = rows[platform]
-                const box = el('div', 'session-row')
+                const tile = el('div', 'session-tile')
                 const info = el('div')
                 info.appendChild(el('div', 'session-platform', platform === 'desktop' ? 'Desktop' : 'Mobile'))
                 info.appendChild(
                     el(
                         'div',
-                        'session-info',
+                        'session-meta',
                         row?.hasStorageState
                             ? `${row.cookieCount ?? '?'} cookies · atualizado ${formatDate(row.updatedAt)}`
                             : 'Nenhuma sessão salva'
                     )
                 )
-                box.appendChild(info)
+                tile.appendChild(info)
 
-                const btns = el('div', 'section-actions')
-                const btnOpen = el('button', 'btn btn-secondary btn-sm', 'Abrir')
+                const btns = el('div', 'toolbar-actions')
+                const btnOpen = el('button', 'btn-solid btn-sm', 'Abrir')
                 btnOpen.type = 'button'
                 btnOpen.disabled = !row?.hasStorageState
                 btnOpen.addEventListener('click', () => openSavedSession(email, platform))
 
-                const btnManual = el('button', 'btn btn-ghost btn-sm', 'Login manual')
+                const btnManual = el('button', 'btn-glass btn-sm', 'Login manual')
                 btnManual.type = 'button'
                 btnManual.disabled = !isIdle || !acc
                 btnManual.addEventListener('click', () => startManualLogin(email, platform))
 
                 btns.append(btnOpen, btnManual)
-                box.appendChild(btns)
-                card.appendChild(box)
+                tile.appendChild(btns)
+                card.appendChild(tile)
             }
 
             if (acc) {
-                const footer = el('div', 'account-actions')
-                const btnManualBoth = el('button', 'btn btn-ghost btn-sm', 'Login manual (Desktop + Mobile)')
+                const footer = el('div', 'session-footer')
+                const btnManualBoth = el('button', 'btn-glass btn-sm', 'Login manual (Desktop + Mobile)')
                 btnManualBoth.type = 'button'
                 btnManualBoth.disabled = !isIdle
                 btnManualBoth.addEventListener('click', () => startManualLogin(email, 'both'))
 
-                const btnRegen = el('button', 'btn btn-ghost btn-sm', 'Regenerar auto')
+                const btnRegen = el('button', 'btn-glass btn-sm', 'Regenerar auto')
                 btnRegen.type = 'button'
                 btnRegen.disabled = !isIdle
                 btnRegen.addEventListener('click', () => regenerateSessions({ accountIndex: acc.index }))
@@ -470,15 +681,15 @@
     }
 
     function renderLogs() {
-        const mini = $('mini-log-list')
         const full = $('full-log-list')
         const query = state.logSearch.trim().toLowerCase()
 
         const filtered = state.logs.filter(entry => {
             if (!levelMatches((entry.level || 'info').toLowerCase(), state.logLevel)) return false
             if (!query) return true
-            const hay =
-                `${entry.user || ''} ${entry.platform || ''} ${entry.title || ''} ${entry.message || ''} ${entry.raw || ''}`.toLowerCase()
+            const hay = `${entry.user || ''} ${entry.platform || ''} ${entry.title || ''} ${entry.message || ''} ${
+                entry.raw || ''
+            }`.toLowerCase()
             return hay.includes(query)
         })
 
@@ -487,10 +698,6 @@
             full.scrollTop = full.scrollHeight
         }
 
-        const recent = state.logs.slice(-14)
-        mini.replaceChildren(...recent.map(buildLogRow))
-        mini.scrollTop = mini.scrollHeight
-
         const errBadge = $('tab-errors-badge')
         if (state.errorCount > 0) {
             errBadge.textContent = String(state.errorCount)
@@ -498,6 +705,8 @@
         } else {
             errBadge.classList.add('hidden')
         }
+
+        renderDock()
     }
 
     function pushLog(entry) {
@@ -567,8 +776,7 @@
         $('cfg-e-edgeBrowsing').checked = Boolean(e.edgeBrowsing)
         $('cfg-e-browserSearchApiReport').checked = Boolean(e.browserSearchApiReport)
 
-        const roBanner = $('config-readonly-banner')
-        roBanner.classList.toggle('hidden', state.configWritable)
+        $('config-readonly-banner').classList.toggle('hidden', state.configWritable)
         $('btn-config-save').disabled = !state.configWritable
         $('btn-config-sync').disabled = !state.configWritable
     }
@@ -641,28 +849,28 @@
         const root = $('history-list')
         root.replaceChildren()
         if (!state.history.length) {
-            root.appendChild(el('div', 'empty-state', 'Nenhuma execução concluída registrada ainda.'))
+            root.appendChild(el('div', 'glass-empty', 'Nenhuma execução concluída registrada ainda.'))
         } else {
             for (const run of state.history) {
                 const card = el('article', 'history-card')
                 const head = el('div', 'history-head')
-                const left = el('div')
                 const op = run.operation === 'session-regeneration' ? 'Regeneração de sessões' : 'Execução Rewards'
-                left.appendChild(el('strong', '', `${op} · ${formatDate(run.startedAt)}`))
-                head.appendChild(left)
+                head.appendChild(el('strong', '', `${op} · ${formatDate(run.startedAt)}`))
 
-                const right = el('div', 'section-actions')
+                const right = el('div', 'toolbar-actions')
                 if (typeof run.collected === 'number') {
-                    right.appendChild(el('span', 'pill pill-ok', `+${formatNumber(run.collected)} pts`))
+                    right.appendChild(el('span', 'status-chip chip-ok tabular', `+${formatNumber(run.collected)} pts`))
                 }
-                right.appendChild(el('span', `pill ${statusPillClass(run.status)}`, translateOutcome(run.status)))
+                right.appendChild(
+                    el('span', `status-chip ${statusChipClass(run.status)}`, translateOutcome(run.status))
+                )
                 head.appendChild(right)
                 card.appendChild(head)
 
                 if (run.accounts?.length) {
-                    const list = el('div', 'history-accounts')
+                    const list = el('div', 'history-rows')
                     for (const acc of run.accounts) {
-                        const row = el('div', 'history-acc-row')
+                        const row = el('div', 'history-acc')
                         row.appendChild(el('span', '', acc.email))
                         const details = [
                             typeof acc.collected === 'number' ? `+${formatNumber(acc.collected)} pts` : null,
@@ -672,7 +880,7 @@
                         ]
                             .filter(Boolean)
                             .join(' · ')
-                        row.appendChild(el('span', 'muted', details))
+                        row.appendChild(el('span', 'poster-meta tabular', details))
                         list.appendChild(row)
                     }
                     card.appendChild(list)
@@ -684,21 +892,21 @@
         const diagRoot = $('diagnostics-list')
         diagRoot.replaceChildren()
         if (!state.diagnostics.length) {
-            diagRoot.appendChild(el('div', 'empty-state', 'Nenhuma captura de diagnóstico encontrada.'))
+            diagRoot.appendChild(el('div', 'glass-empty', 'Nenhuma captura de diagnóstico encontrada.'))
         } else {
             for (const entry of state.diagnostics) {
                 const card = el('article', 'diag-card')
                 const head = el('div', 'history-head')
                 head.appendChild(el('strong', '', entry.name))
-                head.appendChild(el('span', 'muted', formatDate(entry.createdAt)))
+                head.appendChild(el('span', 'poster-meta', formatDate(entry.createdAt)))
                 card.appendChild(head)
                 if (entry.error) {
                     card.appendChild(el('div', 'diag-error', entry.error))
                 }
-                const links = el('div', 'section-actions')
+                const links = el('div', 'toolbar-actions')
                 const addLink = (file, label) => {
                     const a = document.createElement('a')
-                    a.className = 'btn btn-ghost btn-sm'
+                    a.className = 'btn-glass btn-sm'
                     a.href = `/diagnostics/${encodeURIComponent(entry.name)}/${encodeURIComponent(file)}`
                     a.target = '_blank'
                     a.rel = 'noopener'
@@ -739,8 +947,7 @@
             state.history = historyRes.data?.runs || []
             state.diagnostics = diagRes.data?.entries || []
 
-            renderStatus()
-            renderKpis()
+            renderHeroAndStatus()
             renderAccounts()
             renderSessions()
             renderHistory()
@@ -758,7 +965,7 @@
             state.configRevision = etag || data.revision || null
             state.configWritable = data.writable === true
             populateConfigForm()
-            renderKpis()
+            renderHeroAndStatus()
         } catch (err) {
             if (!/Token da API/.test(err.message)) {
                 toast(`Não foi possível carregar config.json: ${err.message}`, 'err')
@@ -782,8 +989,8 @@
         state.eventSource = es
 
         es.addEventListener('open', () => {
-            $('sse-dot').className = 'dot dot-ok'
-            $('sse-label').textContent = 'Conectado ao vivo'
+            $('sse-dot').className = 'status-dot dot-ok'
+            $('sse-label').textContent = 'Ao vivo'
         })
 
         es.addEventListener('hello', event => {
@@ -791,7 +998,7 @@
                 const payload = JSON.parse(event.data)
                 if (payload.status) {
                     state.status = payload.status
-                    renderStatus()
+                    renderHeroAndStatus()
                 }
             } catch {
                 // Ignore malformed event
@@ -803,7 +1010,7 @@
                 const payload = JSON.parse(event.data)
                 if (payload.status) {
                     state.status = payload.status
-                    renderStatus()
+                    renderHeroAndStatus()
                 }
                 scheduleLightRefresh()
             } catch {
@@ -826,8 +1033,8 @@
         })
 
         es.onerror = () => {
-            $('sse-dot').className = 'dot dot-warn'
-            $('sse-label').textContent = 'Reconectando...'
+            $('sse-dot').className = 'status-dot dot-warn'
+            $('sse-label').textContent = 'Reconectando'
             es.close()
             if (state.eventSource === es) state.eventSource = null
             state.reconnectTimer = setTimeout(connectEvents, 3000)
@@ -845,7 +1052,7 @@
     async function startRun(body = {}) {
         try {
             await api('/start', { method: 'POST', body })
-            toast(body.accountIndex ? `Execução iniciada para a conta #${body.accountIndex}.` : 'Execução iniciada!')
+            toast(body.accountIndex ? `Coleta iniciada para a conta #${body.accountIndex}.` : 'Coleta iniciada!')
             refreshData()
         } catch (err) {
             toast(err.message, 'err')
@@ -930,12 +1137,12 @@
             state.config = data.config
             state.configRevision = etag || data.revision || null
             populateConfigForm()
-            renderKpis()
+            renderHeroAndStatus()
             const warnCount = data.warnings?.length || 0
             toast(
                 warnCount
-                    ? `Configurações salvas com ${warnCount} aviso(s). Aplicam-se na próxima execução.`
-                    : 'Configurações salvas! Aplicam-se na próxima execução.'
+                    ? `Ajustes salvos com ${warnCount} aviso(s).`
+                    : 'Ajustes salvos! Aplicam-se na próxima execução.'
             )
         } catch (err) {
             toast(`Erro ao salvar: ${err.message}`, 'err')
@@ -955,19 +1162,6 @@
         } catch (err) {
             toast(err.message, 'err')
         }
-    }
-
-    function selectTab(name) {
-        document.querySelectorAll('.tab').forEach(btn => {
-            const active = btn.dataset.tab === name
-            btn.classList.toggle('active', active)
-            btn.setAttribute('aria-selected', String(active))
-        })
-        document.querySelectorAll('.tab-panel').forEach(panel => {
-            panel.classList.toggle('active', panel.id === `tab-${name}`)
-        })
-        if (name === 'logs') renderLogs()
-        if (name === 'settings' && !state.config) loadConfig()
     }
 
     function openAccountModal(account = null) {
@@ -1071,7 +1265,7 @@
             } else {
                 const { data } = await api('/accounts', { method: 'POST', body: payload })
                 toast(
-                    `Conta #${data.account.index} (${data.account.email}) adicionada! Use "Login manual" ou "Rodar conta".`
+                    `Conta #${data.account.index} (${data.account.email}) adicionada! Use "Login" ou "Rodar" no cartão.`
                 )
             }
             closeAccountModal()
@@ -1115,8 +1309,21 @@
         }
     }
 
+    function selectTab(name) {
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            const active = btn.dataset.tab === name
+            btn.classList.toggle('active', active)
+            btn.setAttribute('aria-selected', String(active))
+        })
+        document.querySelectorAll('.tab-panel').forEach(panel => {
+            panel.classList.toggle('active', panel.id === `tab-${name}`)
+        })
+        if (name === 'logs') renderLogs()
+        if (name === 'settings' && !state.config) loadConfig()
+    }
+
     function wireEvents() {
-        document.querySelectorAll('.tab').forEach(btn => {
+        document.querySelectorAll('.nav-btn').forEach(btn => {
             btn.addEventListener('click', () => selectTab(btn.dataset.tab))
         })
 
@@ -1127,16 +1334,31 @@
         $('btn-refresh-all').addEventListener('click', refreshData)
         $('btn-refresh-sessions').addEventListener('click', refreshData)
         $('btn-refresh-history').addEventListener('click', refreshData)
-        $('btn-open-logs-tab').addEventListener('click', () => selectTab('logs'))
         $('btn-regen-all').addEventListener('click', () => regenerateSessions({}))
+
+        $('btn-quick-redeem').addEventListener('click', () => {
+            const target = firstAvailableSession()
+            if (!target) {
+                toast('Nenhuma sessão salva encontrada. Faça login manual primeiro.', 'err')
+                return
+            }
+            openSavedSession(target.email, target.platform)
+        })
+
+        $('btn-dock-console').addEventListener('click', () => selectTab('logs'))
+        $('btn-dock-action').addEventListener('click', () => {
+            const procState = state.status?.state || 'idle'
+            if (procState === 'running' || procState === 'starting') stopRun()
+            else startRun({})
+        })
 
         $('btn-config-save').addEventListener('click', saveConfig)
         $('btn-config-reload').addEventListener('click', loadConfig)
         $('btn-config-sync').addEventListener('click', syncConfig)
 
-        document.querySelectorAll('.chip[data-level]').forEach(btn => {
+        document.querySelectorAll('.filter-chip[data-level]').forEach(btn => {
             btn.addEventListener('click', () => {
-                document.querySelectorAll('.chip[data-level]').forEach(b => b.classList.remove('active'))
+                document.querySelectorAll('.filter-chip[data-level]').forEach(b => b.classList.remove('active'))
                 btn.classList.add('active')
                 state.logLevel = btn.dataset.level
                 renderLogs()
