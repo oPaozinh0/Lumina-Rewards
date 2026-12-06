@@ -241,7 +241,7 @@
         let hasBalance = false
         for (const acc of state.accounts) {
             const live = liveByEmail.get(acc.email.toLowerCase())
-            const bal = live?.balance ?? acc.pointsProgress ?? null
+            const bal = live?.balance ?? acc.currentBalance ?? null
             if (typeof bal === 'number' && Number.isFinite(bal)) {
                 totalBalance += bal
                 hasBalance = true
@@ -399,10 +399,14 @@
             idCluster.appendChild(el('div', 'avatar-glass', `#${acc.index}`))
             const info = el('div')
             info.appendChild(el('div', 'poster-email', acc.email))
+            const levelGoal =
+                typeof acc.pointsProgress === 'number' && typeof acc.pointsRemaining === 'number'
+                    ? `${formatNumber(acc.pointsProgress)}/${formatNumber(acc.pointsProgress + acc.pointsRemaining)}`
+                    : null
             const metaParts = [
                 acc.geoLocale && acc.geoLocale !== 'auto' ? acc.geoLocale : 'Auto',
                 acc.langCode || 'pt-BR',
-                acc.level ? `Nível ${acc.level}` : null,
+                acc.level ? `Nível ${acc.level}${levelGoal ? ` (${levelGoal})` : ''}` : null,
                 acc.proxy ? 'Proxy' : null
             ].filter(Boolean)
             info.appendChild(el('div', 'poster-meta', metaParts.join(' · ')))
@@ -417,7 +421,7 @@
             // Score + clean meters
             const scoreBlock = el('div')
             const score = el('div', 'poster-score')
-            const balance = live?.balance ?? acc.pointsProgress ?? null
+            const balance = live?.balance ?? acc.currentBalance ?? null
             const collected = live?.collected ?? acc.lastCollected ?? null
             score.appendChild(el('div', 'poster-balance tabular', balance !== null ? formatNumber(balance) : '—'))
             score.appendChild(

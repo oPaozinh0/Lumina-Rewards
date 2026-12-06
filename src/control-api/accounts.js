@@ -209,6 +209,10 @@ export function mergeAccountStats(accounts, runs, liveAccounts = []) {
             observations.find(
                 account => typeof account[key] === 'number' && Number.isFinite(account[key]) && account[key] >= 0
             )?.[key] ?? null
+        const currentBalance =
+            observations
+                .map(account => account.balance ?? account.currentBalance ?? account.finalPoints ?? null)
+                .find(value => typeof value === 'number' && Number.isFinite(value) && value >= 0) ?? null
         const streakProtection = observations.find(result => result.streakProtection != null)?.streakProtection ?? null
         const edgeBrowsing = observations.find(result => result.edgeBrowsing != null)?.edgeBrowsing ?? null
 
@@ -230,6 +234,7 @@ export function mergeAccountStats(accounts, runs, liveAccounts = []) {
         return {
             ...safe,
             level,
+            currentBalance,
             pointsProgress: latestPoints('pointsProgress'),
             pointsRemaining: latestPoints('pointsRemaining'),
             lifetimeEarn: latestPoints('lifetimeEarn'),
