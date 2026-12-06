@@ -39,10 +39,15 @@ async function main(): Promise<void> {
 }
 
 if (require.main === module) {
-    main().catch(async (error: unknown) => {
-        logSystemMessage('error', 'SESSIONS-ERROR', error instanceof Error ? error.message : String(error))
-        await flushRunResources()
-        process.exitCode = 1
-        if (process.connected) process.disconnect()
-    })
+    main()
+        .then(() => {
+            process.exit(process.exitCode ?? 0)
+        })
+        .catch(async (error: unknown) => {
+            logSystemMessage('error', 'SESSIONS-ERROR', error instanceof Error ? error.message : String(error))
+            await flushRunResources()
+            process.exitCode = 1
+            if (process.connected) process.disconnect()
+            process.exit(1)
+        })
 }

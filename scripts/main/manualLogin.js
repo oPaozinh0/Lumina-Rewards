@@ -139,12 +139,13 @@ function resolveGlobalTimeoutMs(value) {
     return timeout
 }
 
-function createFingerprint(isMobile, locale, operatingSystem) {
+function createFingerprint(isMobile, locale, operatingSystem, screen) {
     return new FingerprintGenerator().getFingerprint({
         devices: isMobile ? ['mobile'] : ['desktop'],
         operatingSystems: isMobile ? ['android'] : [operatingSystem],
         browsers: [{ name: 'chrome' }],
-        locales: locale.acceptedLocales
+        locales: locale.acceptedLocales,
+        screen
     })
 }
 
@@ -236,8 +237,13 @@ async function runPlatform({ account, config, dbPath, platform, fresh }) {
     const savesFingerprint = isMobile ? account.saveFingerprint.mobile : account.saveFingerprint.desktop
     const { UserAgentManager } = await import('../../dist/browser/UserAgent.js')
     const { createAppIdentity } = await import('../../dist/rewards/app/AppIdentity.js')
-    const { fingerprintOperatingSystem, browserLocaleArgs, requireGraphicalDisplay } =
-        await import('../../dist/browser/BrowserRuntime.js')
+    const {
+        fingerprintOperatingSystem,
+        fingerprintScreenBounds,
+        fitDesktopFingerprint,
+        browserLocaleArgs,
+        requireGraphicalDisplay
+    } = await import('../../dist/browser/BrowserRuntime.js')
     requireGraphicalDisplay()
     const { getBingSignInEvidence } = await import('../../dist/browser/auth/LoginSession.js')
     const { URLs } = await import('../../dist/constants/urls.js')
@@ -245,9 +251,10 @@ async function runPlatform({ account, config, dbPath, platform, fresh }) {
     const profileMatches = stored.fingerprint && userAgentManager.matchesFingerprint(stored.fingerprint, isMobile)
     const canReuseFingerprint =
         savesFingerprint && stored.fingerprint && profileMatches && fingerprintMatchesLocale(stored.fingerprint, locale)
-    const fingerprint = canReuseFingerprint
+    let fingerprint = canReuseFingerprint
         ? stored.fingerprint
-        : createFingerprint(isMobile, locale, fingerprintOperatingSystem())
+        : createFingerprint(isMobile, locale, fingerprintOperatingSystem(), fingerprintScreenBounds(isMobile))
+    if (!isMobile) fingerprint = fitDesktopFingerprint(fingerprint)
     if (!canReuseFingerprint) stored.storageState = null
     const screen = fingerprint.fingerprint.screen
     const proxy = buildBrowserProxy(account.proxy)

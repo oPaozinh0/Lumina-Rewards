@@ -2,6 +2,7 @@ import type { Browser, BrowserContext, BrowserContextOptions, Cookie, Page } fro
 import type { BrowserFingerprintWithHeaders } from 'fingerprint-generator'
 import { FingerprintInjector } from 'fingerprint-injector'
 import { applyDesktopAppFingerprint, isDesktopAppFingerprint } from './RewardsAppProfile'
+import { fitDesktopFingerprint } from './BrowserRuntime'
 import { createSessionState, filterSessionCookies } from '../session/SessionState'
 import { URLs } from '../constants/urls'
 import { closeBrowserPage, isPageAvailableForRequest } from './BrowserPageRequests'
@@ -50,25 +51,32 @@ export async function newRewardsBrowserContext(
     options: BrowserContextOptions = {},
     timeout = 30000
 ): Promise<BrowserContext> {
-    const screen = fingerprint.fingerprint.screen
+    const effectiveFingerprint =
+        options.isMobile || options.viewport !== undefined ? fingerprint : fitDesktopFingerprint(fingerprint)
+    const screen = effectiveFingerprint.fingerprint.screen
+    const viewport =
+        options.viewport === null ? null : { width: screen.width, height: screen.height, ...options.viewport }
     const context = await browser.newContext({
-        userAgent: fingerprint.fingerprint.navigator.userAgent,
+        userAgent: effectiveFingerprint.fingerprint.navigator.userAgent,
         colorScheme: 'dark',
         ...options,
-        locale: fingerprint.fingerprint.navigator.language,
-        viewport: { width: screen.width, height: screen.height, ...options.viewport },
-        extraHTTPHeaders: { 'accept-language': fingerprint.headers['accept-language']!, ...options.extraHTTPHeaders }
+        locale: effectiveFingerprint.fingerprint.navigator.language,
+        viewport,
+        extraHTTPHeaders: {
+            'accept-language': effectiveFingerprint.headers['accept-language']!,
+            ...options.extraHTTPHeaders
+        }
     })
     context.on('page', trackBrowserPage)
     try {
         const injector = new FingerprintInjector()
         await injector.attachFingerprintToPlaywright(
             context as unknown as Parameters<FingerprintInjector['attachFingerprintToPlaywright']>[0],
-            fingerprint
+            effectiveFingerprint
         )
         context.setDefaultTimeout(timeout)
         context.setDefaultNavigationTimeout(Math.max(timeout, 45000))
-        profiles.set(context, { fingerprint, options, timeout })
+        profiles.set(context, { fingerprint: effectiveFingerprint, options, timeout })
         context.once('close', () => {
             void closeRewardsTaskContext(context).catch(() => undefined)
         })

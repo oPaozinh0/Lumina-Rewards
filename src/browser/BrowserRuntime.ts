@@ -1,7 +1,49 @@
+import type { BrowserFingerprintWithHeaders } from 'fingerprint-generator'
 import COMMON_BROWSER_ARGS from '../../scripts/lib/browser-args.json'
 import type { AccountLocale } from '../util/Locale'
 
 export type FingerprintOperatingSystem = 'windows' | 'macos' | 'linux'
+
+export const DESKTOP_FINGERPRINT_SCREEN = {
+    minWidth: 1280,
+    maxWidth: 1440,
+    minHeight: 720,
+    maxHeight: 900
+} as const
+
+export const MOBILE_FINGERPRINT_SCREEN = {
+    minWidth: 360,
+    maxWidth: 480,
+    minHeight: 640,
+    maxHeight: 920
+} as const
+
+export function fingerprintScreenBounds(isMobile: boolean) {
+    return isMobile ? MOBILE_FINGERPRINT_SCREEN : DESKTOP_FINGERPRINT_SCREEN
+}
+
+export function fitDesktopFingerprint(fingerprint: BrowserFingerprintWithHeaders): BrowserFingerprintWithHeaders {
+    const screen = fingerprint.fingerprint.screen
+    const { minWidth, maxWidth, minHeight, maxHeight } = DESKTOP_FINGERPRINT_SCREEN
+    if (screen.width <= maxWidth && screen.height <= maxHeight) return fingerprint
+
+    const scale = Math.min(maxWidth / screen.width, maxHeight / screen.height)
+    const width = Math.max(minWidth, Math.round(screen.width * scale))
+    const height = Math.max(minHeight, Math.round(screen.height * scale))
+    const fitted = structuredClone(fingerprint)
+    const target = fitted.fingerprint.screen
+    target.width = width
+    target.height = height
+    target.availWidth = width
+    target.availHeight = height
+    target.innerWidth = width
+    target.innerHeight = height
+    target.outerWidth = width
+    target.outerHeight = height
+    target.clientWidth = width
+    target.clientHeight = screen.clientHeight > 0 ? Math.min(height, screen.clientHeight) : height
+    return fitted
+}
 
 export interface BrowserRuntime {
     headless: boolean

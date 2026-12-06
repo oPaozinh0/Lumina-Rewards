@@ -6,7 +6,13 @@ import { clearStorageState, loadSession, saveFingerprint } from '../session/Sess
 import { fingerprintMatchesLocale } from '../util/Locale'
 import { buildBrowserProxy } from '../../scripts/lib/proxy.cjs'
 import { UserAgentManager } from './UserAgent'
-import { resolveBrowserRuntime, fingerprintOperatingSystem, browserLocaleArgs } from './BrowserRuntime'
+import {
+    resolveBrowserRuntime,
+    fingerprintOperatingSystem,
+    fingerprintScreenBounds,
+    fitDesktopFingerprint,
+    browserLocaleArgs
+} from './BrowserRuntime'
 import { newRewardsBrowserContext } from './RewardsBrowserContext'
 import { browserTimeout } from './BrowserTiming'
 import { onBrowserPageCrash } from './BrowserPageHealth'
@@ -159,6 +165,9 @@ class BrowserManager {
             } else {
                 fingerprint = await this.generateFingerprint(this.bot.isMobile)
             }
+            if (!this.bot.isMobile) {
+                fingerprint = fitDesktopFingerprint(fingerprint)
+            }
 
             const screen = fingerprint.fingerprint.screen
 
@@ -222,8 +231,29 @@ class BrowserManager {
         this.rootAccountEmail = ''
         if (!browser) return
 
-        await browser.close().catch(() => undefined)
-        this.bot.logger.debug(this.bot.isMobile, 'CLOSE-BROWSER', 'Chromium process closed')
+        const closeTimeoutMs = 10000
+        let timer: NodeJS.Timeout | undefined
+        const closed = await Promise.race([
+            browser.close().then(
+                () => true,
+                () => true
+            ),
+            new Promise<boolean>(resolve => {
+                timer = setTimeout(() => resolve(false), closeTimeoutMs)
+                timer.unref()
+            })
+        ])
+        if (timer) clearTimeout(timer)
+
+        if (closed) {
+            this.bot.logger.debug(this.bot.isMobile, 'CLOSE-BROWSER', 'Chromium process closed')
+        } else {
+            this.bot.logger.warn(
+                this.bot.isMobile,
+                'CLOSE-BROWSER',
+                `Chromium close timed out after ${closeTimeoutMs / 1000}s; continuing`
+            )
+        }
     }
 
     private async generateFingerprint(isMobile: boolean): Promise<BrowserFingerprintWithHeaders> {
@@ -231,7 +261,8 @@ class BrowserManager {
             devices: isMobile ? ['mobile'] : ['desktop'],
             operatingSystems: isMobile ? ['android'] : [fingerprintOperatingSystem()],
             browsers: [{ name: 'chrome' }],
-            locales: this.bot.accountLocale.acceptedLocales
+            locales: this.bot.accountLocale.acceptedLocales,
+            screen: fingerprintScreenBounds(isMobile)
         })
 
         return this.userAgentManager.updateFingerprintUserAgent(fingerPrintData, isMobile)

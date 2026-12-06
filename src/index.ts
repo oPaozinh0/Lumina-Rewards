@@ -22,10 +22,15 @@ async function main(): Promise<void> {
 }
 
 if (require.main === module) {
-    main().catch(async (error: unknown) => {
-        logSystemMessage('error', 'MAIN-ERROR', error instanceof Error ? error.message : String(error))
-        await flushRunResources()
-        process.exitCode = 1
-        if (process.connected) process.disconnect()
-    })
+    main()
+        .then(() => {
+            if (cluster.isPrimary) process.exit(process.exitCode ?? 0)
+        })
+        .catch(async (error: unknown) => {
+            logSystemMessage('error', 'MAIN-ERROR', error instanceof Error ? error.message : String(error))
+            await flushRunResources()
+            process.exitCode = 1
+            if (process.connected) process.disconnect()
+            process.exit(1)
+        })
 }

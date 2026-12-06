@@ -178,8 +178,25 @@ export class BrowserSessions {
             }
         } finally {
             try {
-                await browser.close()
-                this.bot.logger.debug(this.bot.isMobile, 'CLOSE-BROWSER', 'Browser context closed')
+                const closeTimeoutMs = 10000
+                let timer: NodeJS.Timeout | undefined
+                const closed = await Promise.race([
+                    browser.close().then(() => true),
+                    new Promise<boolean>(resolve => {
+                        timer = setTimeout(() => resolve(false), closeTimeoutMs)
+                        timer.unref()
+                    })
+                ])
+                if (timer) clearTimeout(timer)
+                if (closed) {
+                    this.bot.logger.debug(this.bot.isMobile, 'CLOSE-BROWSER', 'Browser context closed')
+                } else {
+                    this.bot.logger.warn(
+                        this.bot.isMobile,
+                        'CLOSE-BROWSER',
+                        `Browser context close timed out after ${closeTimeoutMs / 1000}s; continuing`
+                    )
+                }
             } catch (error) {
                 if (isBrowserClosedError(error)) {
                     this.bot.logger.debug(this.bot.isMobile, 'CLOSE-BROWSER', 'Browser was already closed.')
