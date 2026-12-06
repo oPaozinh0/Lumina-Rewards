@@ -20,7 +20,7 @@ function streamChildLogs(child, pm, label) {
     child.stderr?.on('data', chunk => pushLines(chunk, 'warn'))
 }
 
-export function createSessionRoutes({ projectRoot, pm, allowEnvOverrides = false }) {
+export function createSessionRoutes({ projectRoot, dataDir = projectRoot, pm, allowEnvOverrides = false }) {
     let activeManualLogin = null
     const openSessionProcs = new Set()
 
@@ -68,7 +68,7 @@ export function createSessionRoutes({ projectRoot, pm, allowEnvOverrides = false
             const scriptPath = path.join(projectRoot, 'scripts', 'main', 'manualLogin.js')
             const args = [scriptPath, '--email', account.email, '--platform', platform, ...(fresh ? ['--fresh'] : [])]
             const child = spawn(process.execPath, args, {
-                cwd: projectRoot,
+                cwd: dataDir,
                 env: process.env,
                 stdio: ['ignore', 'pipe', 'pipe'],
                 windowsHide: false
@@ -110,7 +110,7 @@ export function createSessionRoutes({ projectRoot, pm, allowEnvOverrides = false
             const scriptPath = path.join(projectRoot, 'scripts', 'main', 'browserSession.js')
             const args = [scriptPath, '--email', email, '--platform', platform]
             const child = spawn(process.execPath, args, {
-                cwd: projectRoot,
+                cwd: dataDir,
                 env: process.env,
                 stdio: ['ignore', 'pipe', 'pipe'],
                 windowsHide: false
@@ -132,7 +132,7 @@ export function createSessionRoutes({ projectRoot, pm, allowEnvOverrides = false
         if (method === 'POST' && pathname === '/sessions/kill-browsers') {
             const scriptPath = path.join(projectRoot, 'scripts', 'main', 'killBrowser.js')
             const child = spawn(process.execPath, [scriptPath], {
-                cwd: projectRoot,
+                cwd: dataDir,
                 env: process.env,
                 stdio: ['ignore', 'pipe', 'pipe'],
                 windowsHide: true

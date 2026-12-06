@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { buildExcludedAccountsEnv } from './accounts.js'
+import projectFiles from '../../scripts/lib/projectFiles.cjs'
 
 const CRON_FIELD_RANGES = [
     { min: 0, max: 59 }, // minute
@@ -51,7 +52,7 @@ function isValidCron(expr) {
 }
 
 function scheduleFilePath(projectRoot) {
-    return process.env.SCHEDULE_FILE || path.join(projectRoot, 'config', 'schedule.json')
+    return process.env.SCHEDULE_FILE || path.join(projectFiles.getDataDir(projectRoot), 'config', 'schedule.json')
 }
 
 export function readSchedule(projectRoot) {

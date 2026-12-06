@@ -1,5 +1,6 @@
 import { logSystemMessage } from '../logging/LogEvent'
 import {
+    getDataDir,
     getProjectRoot,
     resolveProjectFile,
     writeJsonAtomic as writeConfigAtomic
@@ -20,7 +21,7 @@ export interface SyncReport {
 }
 
 export function resolveConfigPath(projectRoot: string = getProjectRoot()): string {
-    return resolveProjectFile('config.json', projectRoot) ?? path.join(projectRoot, 'config.json')
+    return resolveProjectFile('config.json', projectRoot) ?? path.join(getDataDir(projectRoot), 'config.json')
 }
 
 export function readJson(filePath: string): unknown {

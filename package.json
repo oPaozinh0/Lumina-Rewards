@@ -2,6 +2,7 @@
     "name": "microsoft-rewards-script",
     "version": "5.0.0",
     "description": "Microsoft Rewards automation with browser and API modes.",
+    "main": "electron/main.cjs",
     "author": "Netsky",
     "license": "GPL-3.0-or-later",
     "engines": {
@@ -18,6 +19,9 @@
         "dev:api": "npm run build && node ./dist/control-api/server.js",
         "ui": "node ./dist/control-api/server.js --ui --open",
         "dev:ui": "npm run build && node ./dist/control-api/server.js --ui --open",
+        "desktop": "npm run build && electron .",
+        "desktop:build": "npm run build && electron-builder --win nsis --publish never",
+        "desktop:release": "node ./scripts/main/releaseDesktop.js",
         "kill-chrome-win": "node ./scripts/main/killBrowser.js",
         "create-docker": "docker build -t microsoft-rewards-script-docker .",
         "lint": "eslint .",
@@ -44,6 +48,8 @@
         "@types/ms": "^2.1.0",
         "@types/node": "^24.19.2",
         "@types/semver": "^7.8.0",
+        "electron": "^45.6.1",
+        "electron-builder": "^26.18.0",
         "eslint": "^10.14.0",
         "eslint-config-prettier": "^10.1.8",
         "globals": "^17.13.0",
@@ -54,6 +60,7 @@
     },
     "dependencies": {
         "chalk": "^6.0.1",
+        "electron-updater": "^6.8.11",
         "fast-xml-parser": "^5.11.2",
         "fingerprint-generator": "^2.1.89",
         "fingerprint-injector": "^2.1.89",
@@ -79,5 +86,63 @@
     },
     "bugs": {
         "url": "https://github.com/TheNetsky/Microsoft-Rewards-Script/issues"
+    },
+    "build": {
+        "appId": "com.opaozinh0.microsoft-rewards",
+        "productName": "Microsoft Rewards",
+        "asar": false,
+        "npmRebuild": false,
+        "compression": "maximum",
+        "directories": {
+            "output": "release",
+            "buildResources": "build"
+        },
+        "files": [
+            "electron/**/*",
+            "dist/**/*",
+            "scripts/**/*",
+            "build/icon.ico",
+            "build/icon.png",
+            "build/tray.png",
+            "package.json",
+            "!**/*.map",
+            "!**/*.d.ts",
+            "!**/*.d.cts",
+            "!node_modules/.cache/**"
+        ],
+        "win": {
+            "target": [
+                {
+                    "target": "nsis",
+                    "arch": [
+                        "x64"
+                    ]
+                }
+            ],
+            "icon": "build/icon.ico",
+            "artifactName": "Microsoft-Rewards-Setup-${version}.${ext}"
+        },
+        "nsis": {
+            "oneClick": false,
+            "perMachine": false,
+            "allowToChangeInstallationDirectory": true,
+            "createDesktopShortcut": true,
+            "createStartMenuShortcut": true,
+            "shortcutName": "Microsoft Rewards",
+            "installerIcon": "build/icon.ico",
+            "uninstallerIcon": "build/icon.ico",
+            "installerHeaderIcon": "build/icon.ico",
+            "deleteAppDataOnUninstall": false,
+            "runAfterFinish": true,
+            "language": "1046"
+        },
+        "publish": [
+            {
+                "provider": "github",
+                "owner": "oPaozinh0",
+                "repo": "Microsoft-Rewards-Script",
+                "releaseType": "release"
+            }
+        ]
     }
 }

@@ -1407,7 +1407,182 @@
         })
     }
 
+    const desktop = typeof window !== 'undefined' && window.desktopApp?.isElectron ? window.desktopApp : null
+    let currentUpdateState = null
+    let desktopInitialized = false
+
+    function renderDesktopUpdateState(info) {
+        if (!desktop || !info) return
+        currentUpdateState = info
+        const btn = $('desktop-update-btn')
+        const label = $('desktop-update-label')
+        if (!btn || !label) return
+        btn.classList.remove('is-checking', 'is-downloading', 'is-ready', 'is-ok', 'is-err')
+
+        switch (info.status) {
+            case 'checking':
+                btn.classList.add('is-checking')
+                label.textContent = 'Verificando…'
+                btn.title = info.message || 'Verificando atualizações no GitHub…'
+                break
+            case 'available':
+                btn.classList.add('is-downloading')
+                label.textContent = `v${info.availableVersion || 'nova'} encontrada`
+                btn.title = info.message || 'Nova atualização encontrada.'
+                break
+            case 'downloading':
+                btn.classList.add('is-downloading')
+                label.textContent = `Baixando ${info.percent || 0}%`
+                btn.title = info.message || 'Baixando atualização…'
+                break
+            case 'downloaded':
+                btn.classList.add('is-ready')
+                label.textContent = `Instalar v${info.availableVersion || 'nova'}`
+                btn.title = 'Clique para reiniciar e instalar a atualização agora'
+                break
+            case 'not-available':
+                btn.classList.add('is-ok')
+                label.textContent = 'Atualizado'
+                btn.title = info.message || 'Você já está na versão mais recente.'
+                break
+            case 'error':
+                btn.classList.add('is-err')
+                label.textContent = 'Atualizações'
+                btn.title = info.message || 'Falha ao verificar atualizações. Clique para tentar novamente.'
+                break
+            case 'dev-mode':
+                label.textContent = 'Modo Dev'
+                btn.title = info.message || 'Auto-update ativo na versão instalada.'
+                break
+            default:
+                label.textContent = 'Atualizações'
+                btn.title = 'Clique para verificar atualizações no GitHub'
+                break
+        }
+    }
+
+    function renderBrowserSetup(info) {
+        if (!desktop || !info) return
+        const modal = $('browser-setup-modal')
+        const bar = $('browser-setup-bar')
+        const status = $('browser-setup-status')
+        const pct = $('browser-setup-pct')
+        const logBox = $('browser-setup-log')
+        const retryBtn = $('btn-browser-setup-retry')
+        const dismissBtn = $('btn-browser-setup-dismiss')
+        if (!modal) return
+
+        if (info.installed && !info.installing) {
+            modal.classList.add('hidden')
+            if (info.status === 'installed') {
+                toast('Chromium instalado e pronto para uso!', 'ok')
+            }
+            return
+        }
+
+        modal.classList.remove('hidden')
+        const progress = Math.max(2, Math.min(100, Number(info.percent || 0)))
+        bar.style.width = `${progress}%`
+        pct.textContent = `${Math.round(progress)}%`
+        status.textContent = info.message || 'Preparando navegador Chromium…'
+
+        if (Array.isArray(info.logs) && info.logs.length) {
+            logBox.classList.remove('hidden')
+            logBox.textContent = info.logs.slice(-14).join('\n')
+            logBox.scrollTop = logBox.scrollHeight
+        }
+
+        const isError = info.status === 'error'
+        retryBtn.classList.toggle('hidden', !isError)
+        dismissBtn.classList.toggle('hidden', !isError)
+    }
+
+    async function initDesktopShell() {
+        if (!desktop || desktopInitialized) return
+        desktopInitialized = true
+        document.documentElement.classList.add('is-desktop')
+        document.body.classList.add('is-desktop')
+        $('desktop-titlebar')?.classList.remove('hidden')
+        $('btn-token-modal')?.classList.add('hidden')
+
+        const syncMaximized = isMax => {
+            $('win-max-icon')?.classList.toggle('hidden', Boolean(isMax))
+            $('win-restore-icon')?.classList.toggle('hidden', !isMax)
+            const maxBtn = $('win-max')
+            if (maxBtn) maxBtn.title = isMax ? 'Restaurar' : 'Maximizar'
+        }
+
+        $('win-min')?.addEventListener('click', () => desktop.minimize())
+        $('win-max')?.addEventListener('click', async () => {
+            const isMax = await desktop.toggleMaximize()
+            syncMaximized(isMax)
+        })
+        $('win-close')?.addEventListener('click', () => desktop.close())
+        $('desktop-tray-btn')?.addEventListener('click', () => desktop.hideToTray())
+        $('desktop-data-btn')?.addEventListener('click', () => desktop.openDataFolder())
+        $('desktop-update-btn')?.addEventListener('click', async () => {
+            if (currentUpdateState?.status === 'downloaded') {
+                toast('Reiniciando para aplicar atualização…', 'ok')
+                await desktop.installUpdate()
+                return
+            }
+            const next = await desktop.checkForUpdates()
+            renderDesktopUpdateState(next)
+            if (next?.status === 'not-available') {
+                toast(next.message || 'Você já está na versão mais recente.', 'ok')
+            } else if (next?.status === 'dev-mode') {
+                toast(next.message, 'ok')
+            } else if (next?.status === 'error') {
+                toast(next.message || 'Não foi possível verificar atualizações.', 'err')
+            }
+        })
+
+        $('btn-browser-setup-retry')?.addEventListener('click', async () => {
+            const next = await desktop.installBrowser()
+            renderBrowserSetup(next)
+        })
+        $('btn-browser-setup-dismiss')?.addEventListener('click', () => {
+            $('browser-setup-modal')?.classList.add('hidden')
+        })
+
+        desktop.onMaximizedChange(syncMaximized)
+        desktop.onUpdateStatus(info => {
+            const prev = currentUpdateState?.status
+            renderDesktopUpdateState(info)
+            if (info?.status === 'downloaded' && prev !== 'downloaded') {
+                toast(`Atualização v${info.availableVersion} pronta! Clique na barra superior para instalar.`, 'ok')
+            }
+        })
+        desktop.onBrowserSetup(renderBrowserSetup)
+
+        try {
+            const [appInfo, managedToken, isMax, initialUpdate, browserStatus] = await Promise.all([
+                desktop.getAppInfo(),
+                desktop.getApiToken(),
+                desktop.isMaximized(),
+                desktop.getUpdateState(),
+                desktop.getBrowserStatus()
+            ])
+            if (appInfo?.version && $('tb-version')) {
+                $('tb-version').textContent = `v${appInfo.version}`
+            }
+            if (managedToken) {
+                state.token = managedToken
+            }
+            syncMaximized(isMax)
+            renderDesktopUpdateState(initialUpdate)
+            if (browserStatus && !browserStatus.installed) {
+                renderBrowserSetup(browserStatus)
+                const started = await desktop.installBrowser()
+                renderBrowserSetup(started)
+            }
+        } catch (err) {
+            toast(`Falha ao inicializar integração desktop: ${err.message}`, 'err')
+        }
+    }
+
     async function bootstrap() {
+        await initDesktopShell()
         await Promise.all([refreshData(), loadConfig()])
         connectEvents()
     }

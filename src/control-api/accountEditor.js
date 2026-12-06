@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { accountIndexesFromEnv, envStrFrom, normalizeGeoLocale, normalizeLanguageCode } from '../../scripts/lib/env.js'
+import projectFiles from '../../scripts/lib/projectFiles.cjs'
 import { requestError } from './http.js'
 
 const ACCOUNT_SUFFIXES = [
@@ -44,7 +45,7 @@ function serializeEnvValue(value) {
 }
 
 function envFilePath(projectRoot) {
-    return path.join(projectRoot, '.env')
+    return path.join(projectFiles.getDataDir(projectRoot), '.env')
 }
 
 function writeEnvAtomic(filePath, content) {

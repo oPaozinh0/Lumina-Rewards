@@ -2,7 +2,7 @@ import projectFiles from '../../scripts/lib/projectFiles.cjs'
 import fs from 'node:fs'
 import logging from '../../scripts/lib/logging.cjs'
 
-export const { getProjectRoot, loadEnvFile } = projectFiles
+export const { getProjectRoot, getDataDir, loadEnvFile } = projectFiles
 export const { exitWithUsage } = logging
 
 export { envBool, envStr } from '../../scripts/lib/env.js'

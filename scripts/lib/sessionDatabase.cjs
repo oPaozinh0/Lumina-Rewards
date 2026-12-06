@@ -1,8 +1,15 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { DatabaseSync } = require('node:sqlite')
+const { getDataDir } = require('./projectFiles.cjs')
 
 function getSessionDbPath(projectRoot, sessionPath) {
+    const hasDataDir =
+        typeof process.env.REWARDS_DATA_DIR === 'string' && process.env.REWARDS_DATA_DIR.trim().length > 0
+    if (hasDataDir) {
+        const dbPath = path.resolve(getDataDir(projectRoot), sessionPath, 'sessions.db')
+        return { dbPath, exists: fs.existsSync(dbPath), candidates: [dbPath] }
+    }
     const candidates = [
         path.resolve(process.cwd(), sessionPath, 'sessions.db'),
         ...[projectRoot, path.join(projectRoot, 'dist'), path.join(projectRoot, 'src')].map(root =>

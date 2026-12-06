@@ -23,7 +23,21 @@ function getProjectRoot(startDir = process.cwd()) {
     throw new Error('Could not locate project root (package.json not found)')
 }
 
+function hasConfiguredDataDir() {
+    return typeof process.env.REWARDS_DATA_DIR === 'string' && process.env.REWARDS_DATA_DIR.trim().length > 0
+}
+
+function getDataDir(root = getProjectRoot()) {
+    const configured = typeof process.env.REWARDS_DATA_DIR === 'string' ? process.env.REWARDS_DATA_DIR.trim() : ''
+    return configured ? path.resolve(configured) : root
+}
+
 function resolveProjectFile(filename, root = getProjectRoot()) {
+    const dataDir = getDataDir(root)
+    if (hasConfiguredDataDir()) {
+        const target = path.join(dataDir, filename)
+        return fs.existsSync(target) ? target : undefined
+    }
     return [
         path.resolve(process.cwd(), filename),
         path.join(root, filename),
@@ -68,4 +82,4 @@ function writeJsonAtomic(requested, value, { backup = true } = {}) {
     return { backupPath }
 }
 
-module.exports = { getProjectRoot, resolveProjectFile, loadEnvFile, writeJsonAtomic }
+module.exports = { getProjectRoot, getDataDir, resolveProjectFile, loadEnvFile, writeJsonAtomic }

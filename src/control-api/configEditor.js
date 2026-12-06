@@ -6,7 +6,10 @@ import crypto from 'node:crypto'
 import { requestError } from './http.js'
 
 function resolveConfigPath(projectRoot) {
-    return projectFiles.resolveProjectFile('config.json', projectRoot) ?? path.join(projectRoot, 'config.json')
+    return (
+        projectFiles.resolveProjectFile('config.json', projectRoot) ??
+        path.join(projectFiles.getDataDir(projectRoot), 'config.json')
+    )
 }
 
 async function loadConfigModule(projectRoot, name) {

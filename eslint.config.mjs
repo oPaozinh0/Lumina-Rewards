@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 
 export default defineConfig(
     {
-        ignores: ['dist/**', 'node_modules/**', 'diagnostics/**', 'sessions/**']
+        ignores: ['dist/**', 'node_modules/**', 'diagnostics/**', 'sessions/**', 'release/**']
     },
 
     {
@@ -45,7 +45,7 @@ export default defineConfig(
     },
 
     {
-        files: ['scripts/**/*.cjs'],
+        files: ['scripts/**/*.cjs', 'electron/**/*.cjs'],
         rules: {
             '@typescript-eslint/no-require-imports': 'off'
         }

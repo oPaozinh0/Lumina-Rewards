@@ -9,6 +9,147 @@
     <body>
         <div class="ambient-canvas" aria-hidden="true"></div>
 
+        <!-- CUSTOM DESKTOP FRAMELESS TITLEBAR (Electron only) -->
+        <div id="desktop-titlebar" class="desktop-titlebar hidden" role="banner">
+            <div class="tb-left">
+                <span class="tb-orb" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 32 32" fill="none">
+                        <defs>
+                            <radialGradient id="tbOrbGrad" cx="35%" cy="28%" r="72%">
+                                <stop offset="0%" stop-color="#9EF3FF" />
+                                <stop offset="40%" stop-color="#33A3FF" />
+                                <stop offset="100%" stop-color="#6B3CFF" />
+                            </radialGradient>
+                        </defs>
+                        <circle cx="16" cy="16" r="14" fill="url(#tbOrbGrad)" />
+                        <path
+                            d="M16 7.5C16.7 12.6 19.4 15.3 24.5 16C19.4 16.7 16.7 19.4 16 24.5C15.3 19.4 12.6 16.7 7.5 16C12.6 15.3 15.3 12.6 16 7.5Z"
+                            fill="#FFFFFF"
+                        />
+                    </svg>
+                </span>
+                <span class="tb-title">Microsoft Rewards</span>
+                <span id="tb-version" class="tb-version tabular">v5.0.0</span>
+            </div>
+
+            <div class="tb-actions">
+                <button
+                    id="desktop-update-btn"
+                    class="tb-update-pill"
+                    type="button"
+                    title="Verificar atualizações no GitHub"
+                >
+                    <span id="desktop-update-dot" class="tb-update-dot"></span>
+                    <span id="desktop-update-label">Atualizações</span>
+                </button>
+                <button
+                    id="desktop-data-btn"
+                    class="tb-util-btn"
+                    type="button"
+                    title="Abrir pasta de dados (.env, config.json, sessões)"
+                    aria-label="Abrir pasta de dados"
+                >
+                    <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                    >
+                        <path d="M3 7a2 2 0 0 1 2-2h4.6l2 2.4H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+                    </svg>
+                </button>
+                <button
+                    id="desktop-tray-btn"
+                    class="tb-util-btn"
+                    type="button"
+                    title="Ocultar na bandeja do sistema"
+                    aria-label="Ocultar na bandeja do sistema"
+                >
+                    <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                    >
+                        <path d="M12 4v11m0 0-4-4m4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1" stroke-linecap="round" />
+                    </svg>
+                </button>
+
+                <span class="tb-divider" aria-hidden="true"></span>
+
+                <div class="tb-win-controls" aria-label="Controles da janela">
+                    <button id="win-min" class="tb-win-btn" type="button" title="Minimizar" aria-label="Minimizar">
+                        <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                            <path d="M1 5.5h8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
+                        </svg>
+                    </button>
+                    <button
+                        id="win-max"
+                        class="tb-win-btn"
+                        type="button"
+                        title="Maximizar"
+                        aria-label="Maximizar ou restaurar"
+                    >
+                        <svg id="win-max-icon" width="10" height="10" viewBox="0 0 10 10" fill="none">
+                            <rect
+                                x="1.5"
+                                y="1.5"
+                                width="7"
+                                height="7"
+                                rx="1"
+                                stroke="currentColor"
+                                stroke-width="1.15"
+                            />
+                        </svg>
+                        <svg
+                            id="win-restore-icon"
+                            class="hidden"
+                            width="10"
+                            height="10"
+                            viewBox="0 0 10 10"
+                            fill="none"
+                        >
+                            <rect
+                                x="1.4"
+                                y="2.8"
+                                width="5.8"
+                                height="5.8"
+                                rx="0.9"
+                                stroke="currentColor"
+                                stroke-width="1.1"
+                            />
+                            <path
+                                d="M3.1 2.8V1.9a.7.7 0 0 1 .7-.7h4.3a.7.7 0 0 1 .7.7v4.3a.7.7 0 0 1-.7.7h-.9"
+                                stroke="currentColor"
+                                stroke-width="1.1"
+                            />
+                        </svg>
+                    </button>
+                    <button
+                        id="win-close"
+                        class="tb-win-btn tb-win-close"
+                        type="button"
+                        title="Fechar"
+                        aria-label="Fechar"
+                    >
+                        <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                            <path
+                                d="M1.8 1.8 8.2 8.2M8.2 1.8 1.8 8.2"
+                                stroke="currentColor"
+                                stroke-width="1.25"
+                                stroke-linecap="round"
+                            />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <div class="app-shell">
             <!-- Floating Apple TV Navigation Header -->
             <header class="atv-topbar">
@@ -842,6 +983,52 @@
                         <button class="btn-solid" type="submit">Conectar</button>
                     </div>
                 </form>
+            </div>
+        </div>
+
+        <!-- FIRST-RUN CHROMIUM SETUP MODAL (Electron only) -->
+        <div
+            id="browser-setup-modal"
+            class="modal-backdrop hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="browser-setup-title"
+        >
+            <div class="glass-modal browser-setup-modal">
+                <div class="setup-header">
+                    <div class="setup-orb" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
+                            <circle cx="16" cy="16" r="14" fill="url(#tbOrbGrad)" />
+                            <path
+                                d="M16 7.5C16.7 12.6 19.4 15.3 24.5 16C19.4 16.7 16.7 19.4 16 24.5C15.3 19.4 12.6 16.7 7.5 16C12.6 15.3 15.3 12.6 16 7.5Z"
+                                fill="#FFFFFF"
+                            />
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 id="browser-setup-title">Preparando o Chromium</h2>
+                        <p class="modal-sub">
+                            Primeira execução: baixando automaticamente o navegador embutido para o Microsoft Rewards
+                            (feito apenas uma vez).
+                        </p>
+                    </div>
+                </div>
+                <div class="setup-progress-wrap mt-md">
+                    <div class="setup-progress-track">
+                        <div id="browser-setup-bar" class="setup-progress-bar" style="width: 4%"></div>
+                    </div>
+                    <div class="setup-progress-meta">
+                        <span id="browser-setup-status">Verificando componente do navegador…</span>
+                        <span id="browser-setup-pct" class="tabular">0%</span>
+                    </div>
+                </div>
+                <pre id="browser-setup-log" class="setup-log hidden"></pre>
+                <div class="modal-actions">
+                    <button id="btn-browser-setup-dismiss" class="btn-glass hidden" type="button">Depois</button>
+                    <button id="btn-browser-setup-retry" class="btn-solid hidden" type="button">
+                        Tentar novamente
+                    </button>
+                </div>
             </div>
         </div>
 

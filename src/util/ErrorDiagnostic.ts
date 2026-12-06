@@ -4,10 +4,11 @@ import { randomUUID } from 'node:crypto'
 import type { Page } from 'patchright'
 import { getCurrentContext } from '../core/ExecutionContext'
 import { logSystemMessage } from '../logging/LogEvent'
+import { getDataDir } from '../../scripts/lib/projectFiles.cjs'
 
 const pending = new Set<Promise<string | null>>()
 const lastCapture = new WeakMap<Page, number>()
-const root = path.join(process.cwd(), 'diagnostics')
+const root = path.join(getDataDir(process.cwd()), 'diagnostics')
 const MAX_CAPTURES = 50
 
 async function prune(): Promise<void> {

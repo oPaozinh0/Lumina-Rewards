@@ -23,6 +23,7 @@ import {
     parseArgs,
     findUnknownOptions,
     getProjectRoot,
+    getDataDir,
     loadEnvFile,
     envStr,
     envBool,
@@ -31,6 +32,7 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const projectRoot = getProjectRoot(__dirname)
+const dataDir = getDataDir(projectRoot)
 
 loadEnvFile(projectRoot)
 
@@ -125,7 +127,7 @@ const ALLOW_CONFIG_WRITE = envBool('API_ALLOW_CONFIG_WRITE', UI_MODE && IS_LOOPB
 const ALLOW_SCHEDULE_WRITE = envBool('API_ALLOW_SCHEDULE_WRITE', false)
 
 const RUN_HISTORY = integerSetting('API_RUN_HISTORY', envStr('API_RUN_HISTORY'), 20)
-const DIAG_DIR = envStr('API_DIAGNOSTICS_DIR') ?? path.join(projectRoot, 'diagnostics')
+const DIAG_DIR = envStr('API_DIAGNOSTICS_DIR') ?? path.join(dataDir, 'diagnostics')
 
 const { command, args } = resolveRunCommand({ projectRoot })
 
@@ -133,7 +135,7 @@ const pm = new ProcessManager({
     command,
     args,
     sessionCommand: resolveSessionCommand({ projectRoot }),
-    cwd: projectRoot,
+    cwd: dataDir,
     stopTimeoutMs: STOP_TIMEOUT_MS,
     logBufferSize: LOG_BUFFER,
     historySize: RUN_HISTORY,
@@ -176,7 +178,7 @@ const settings = createSettingsRoutes({
     allowConfigWrite: ALLOW_CONFIG_WRITE,
     allowScheduleWrite: ALLOW_SCHEDULE_WRITE
 })
-const sessions = createSessionRoutes({ projectRoot, pm, allowEnvOverrides: ALLOW_ENV_OVERRIDES })
+const sessions = createSessionRoutes({ projectRoot, dataDir, pm, allowEnvOverrides: ALLOW_ENV_OVERRIDES })
 const accounts = createAccountRoutes({ projectRoot, pm, allowConfigWrite: ALLOW_CONFIG_WRITE })
 const diagnostics = createDiagnosticRoutes(DIAG_DIR)
 const runs = createRunRoutes({ pm, allowEnvOverrides: ALLOW_ENV_OVERRIDES, shutdown })
