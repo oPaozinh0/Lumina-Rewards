@@ -7,6 +7,17 @@ import { appOfferId, findAppPromotion, isAppPromotionComplete } from '../AppProm
 import { pointDelta, pointValue } from '../../shared/PointAccounting'
 import { isStreakCompleteToday, readStreak } from '../../shared/Streaks'
 
+export const DAILY_CHECKIN_IOS_CHANNEL = 'SAIOS' as const
+export const DEFAULT_DAILY_CHECKIN_OFFER_ID = 'Gamification_Sapphire_DailyCheckIn'
+export const DAILY_CHECKIN_IOS_HEADERS: Record<string, string> = {
+    Accept: '*/*',
+    'User-Agent':
+        'Mozilla/5.0 (iPad; CPU iPad OS 26_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/605.1.15 BingSapphire/33.4.440603001',
+    'X-Rewards-AppId': 'SAIOS/33.4.440603001',
+    'X-Rewards-PartnerId': 'startapp',
+    'X-Rewards-Flights': 'rwgobig'
+}
+
 export class DailyCheckIn extends BaseActivity {
     async run(promotion: Promotion): Promise<ActivityResult> {
         const offerId = appOfferId(promotion)
@@ -20,15 +31,8 @@ export class DailyCheckIn extends BaseActivity {
             return activityResult('skipped', 'already-complete', offerId)
         }
         if (!this.bot.accessTokens.mobile) return activityResult('unconfirmed', 'app-token-unavailable', offerId)
-        const channel = 'SAIOS'
-        const headers = {
-            Accept: '*/*',
-            'User-Agent':
-                'Mozilla/5.0 (iPad; CPU iPad OS 26_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/605.1.15 BingSapphire/33.4.440603001',
-            'X-Rewards-AppId': 'SAIOS/33.4.440603001',
-            'X-Rewards-PartnerId': 'startapp',
-            'X-Rewards-Flights': 'rwgobig'
-        }
+        const channel = DAILY_CHECKIN_IOS_CHANNEL
+        const headers = DAILY_CHECKIN_IOS_HEADERS
 
         let beforeBalance: number | null = null
         let before: Promotion = {
