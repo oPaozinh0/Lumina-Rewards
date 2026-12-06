@@ -1,5 +1,11 @@
 import { requestError } from './http.js'
-import { accountIndexesFromEnv, envStrFrom, normalizeGeoLocale, normalizeLanguageCode } from '../../scripts/lib/env.js'
+import {
+    accountIndexesFromEnv,
+    envBool,
+    envStrFrom,
+    normalizeGeoLocale,
+    normalizeLanguageCode
+} from '../../scripts/lib/env.js'
 import { normalizeAccountLevel } from '../rewards/shared/parsers/NormalizeRewards.js'
 
 function sanitizeProxyUrl(value) {
@@ -21,18 +27,44 @@ export function loadAccounts(sourceEnv = process.env) {
         if (!email) continue
 
         const proxyUrl = envStrFrom(sourceEnv, `ACCOUNT_${i}_PROXY_URL`)
+        const recoveryEmail = envStrFrom(sourceEnv, `ACCOUNT_${i}_RECOVERY_EMAIL`) ?? ''
+        const proxyHttp = (() => {
+            try {
+                if (envStrFrom(sourceEnv, `ACCOUNT_${i}_PROXY_HTTP`) !== undefined) {
+                    return envBool(`ACCOUNT_${i}_PROXY_HTTP`, false, sourceEnv)
+                }
+                return envBool(`ACCOUNT_${i}_PROXY_AXIOS`, false, sourceEnv)
+            } catch {
+                return false
+            }
+        })()
+        const safeBool = (key, fallback) => {
+            try {
+                return envBool(key, fallback, sourceEnv)
+            } catch {
+                return fallback
+            }
+        }
         accounts.push({
             index: i,
             email,
             emailKey: email, // internal history join key; removed before returning the response
             geoLocale: normalizeGeoLocale(envStrFrom(sourceEnv, `ACCOUNT_${i}_GEO_LOCALE`) ?? 'auto'),
             langCode: normalizeLanguageCode(envStrFrom(sourceEnv, `ACCOUNT_${i}_LANG_CODE`) ?? 'en'),
-            hasRecoveryEmail: Boolean(envStrFrom(sourceEnv, `ACCOUNT_${i}_RECOVERY_EMAIL`)),
+            hasPassword: Boolean(envStrFrom(sourceEnv, `ACCOUNT_${i}_PASSWORD`)),
+            hasRecoveryEmail: Boolean(recoveryEmail),
+            recoveryEmail: recoveryEmail || null,
             hasTotp: Boolean(envStrFrom(sourceEnv, `ACCOUNT_${i}_TOTP_SECRET`)),
+            saveFingerprint: {
+                desktop: safeBool(`ACCOUNT_${i}_SAVE_FINGERPRINT_DESKTOP`, true),
+                mobile: safeBool(`ACCOUNT_${i}_SAVE_FINGERPRINT_MOBILE`, true)
+            },
             proxy: proxyUrl
                 ? {
                       url: sanitizeProxyUrl(proxyUrl),
                       port: envStrFrom(sourceEnv, `ACCOUNT_${i}_PROXY_PORT`) ?? null,
+                      proxyHttp,
+                      username: envStrFrom(sourceEnv, `ACCOUNT_${i}_PROXY_USERNAME`) ?? null,
                       hasCredentials: Boolean(
                           envStrFrom(sourceEnv, `ACCOUNT_${i}_PROXY_USERNAME`) &&
                           envStrFrom(sourceEnv, `ACCOUNT_${i}_PROXY_PASSWORD`)

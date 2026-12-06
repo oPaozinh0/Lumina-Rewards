@@ -12,6 +12,7 @@ import { createSettingsRoutes } from './routes/settings.js'
 import { createSessionRoutes } from './routes/sessions.js'
 import { createDiagnosticRoutes } from './routes/diagnostics.js'
 import { createRunRoutes } from './routes/run.js'
+import { createAccountRoutes } from './routes/accounts.js'
 import { createUiRoutes } from './routes/ui.js'
 import { sendJson, sendRequestError, containsControlCharacters } from './http.js'
 import { createEventStream } from './eventStream.js'
@@ -176,11 +177,13 @@ const settings = createSettingsRoutes({
     allowScheduleWrite: ALLOW_SCHEDULE_WRITE
 })
 const sessions = createSessionRoutes({ projectRoot, pm, allowEnvOverrides: ALLOW_ENV_OVERRIDES })
+const accounts = createAccountRoutes({ projectRoot, pm, allowConfigWrite: ALLOW_CONFIG_WRITE })
 const diagnostics = createDiagnosticRoutes(DIAG_DIR)
 const runs = createRunRoutes({ pm, allowEnvOverrides: ALLOW_ENV_OVERRIDES, shutdown })
 const ui = createUiRoutes({ projectRoot })
 const routes = [
     { path: /^\/(?:config(?:\/(?:diff|sync))?|schedule)$/, handle: settings },
+    { path: /^\/accounts(?:\/.*)?$/, handle: accounts },
     { path: /^\/sessions(?:\/.*)?$/, handle: sessions },
     { path: /^\/diagnostics(?:\/.*)?$/, handle: diagnostics },
     { path: /^\/(?:start|stop|restart|shutdown)$/, handle: runs }

@@ -883,10 +883,16 @@ fieldset.card legend {
 .modal-card {
     width: 100%;
     max-width: 420px;
+    max-height: 92vh;
+    overflow-y: auto;
     background: var(--bg-elevated);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius);
     padding: 20px;
+}
+
+.modal-card-lg {
+    max-width: 620px;
 }
 
 .modal-card h2 {
@@ -894,9 +900,82 @@ fieldset.card legend {
     font-size: 16px;
 }
 
-.modal-card .input {
+#token-form .input {
     width: 100%;
     margin-top: 14px;
+}
+
+.mt-sm {
+    margin-top: 12px;
+}
+
+.account-form {
+    margin-top: 14px;
+    display: grid;
+    gap: 12px;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.field-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.field-stack.span-2 {
+    grid-column: span 2;
+}
+
+.field-stack label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.field-stack .input {
+    width: 100%;
+}
+
+.field-hint {
+    font-size: 11px;
+    color: var(--text-dim);
+}
+
+.proxy-box {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+}
+
+.proxy-box summary {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: #cbd5e1;
+    user-select: none;
+}
+
+.proxy-fields {
+    margin: 12px 0 10px;
+}
+
+.proxy-box .switch-row {
+    background: var(--bg-elevated);
+}
+
+@media (max-width: 600px) {
+    .form-grid {
+        grid-template-columns: 1fr;
+    }
+    .field-stack.span-2 {
+        grid-column: span 1;
+    }
 }
 
 .modal-actions {

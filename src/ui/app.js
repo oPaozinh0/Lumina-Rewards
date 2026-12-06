@@ -8,6 +8,9 @@
         status: null,
         points: null,
         accounts: [],
+        accountsWritable: false,
+        editingAccountIndex: null,
+        deletingAccount: null,
         sessions: [],
         history: [],
         diagnostics: [],
@@ -169,9 +172,12 @@
 
         const isIdle = procState === 'idle' && !st.shuttingDown
         const isActive = procState === 'running' || procState === 'starting'
-        $('btn-start-all').disabled = !isIdle
-        $('btn-restart').disabled = st.shuttingDown || procState === 'stopping'
+        $('btn-start-all').disabled = !isIdle || state.accounts.length === 0
+        $('btn-restart').disabled = st.shuttingDown || procState === 'stopping' || state.accounts.length === 0
         $('btn-stop').disabled = !isActive
+        const canEditAccounts = isIdle && state.accountsWritable
+        $('btn-add-account').disabled = !canEditAccounts
+        $('btn-add-account-sessions').disabled = !canEditAccounts
 
         const banner = $('live-banner')
         const run = st.run
@@ -219,10 +225,20 @@
     function renderAccounts() {
         const grid = $('accounts-grid')
         grid.replaceChildren()
+        const isIdle = (state.status?.state || 'idle') === 'idle'
+        const canEditAccounts = isIdle && state.accountsWritable
         if (!state.accounts.length) {
-            grid.appendChild(
-                el('div', 'empty-state', 'Nenhuma conta configurada no arquivo .env (ACCOUNT_1_EMAIL, ...).')
+            const empty = el('div', 'empty-state')
+            empty.appendChild(
+                el('div', '', 'Nenhuma conta configurada ainda. Adicione sua primeira conta Microsoft clicando abaixo.')
             )
+            if (canEditAccounts) {
+                const btn = el('button', 'btn btn-primary btn-sm mt-sm', '+ Adicionar primeira conta')
+                btn.type = 'button'
+                btn.addEventListener('click', () => openAccountModal(null))
+                empty.appendChild(btn)
+            }
+            grid.appendChild(empty)
             return
         }
 
@@ -233,7 +249,6 @@
             if (!sessionsByEmail.has(key)) sessionsByEmail.set(key, {})
             sessionsByEmail.get(key)[s.platform] = s
         }
-        const isIdle = (state.status?.state || 'idle') === 'idle'
 
         for (const acc of state.accounts) {
             const live = liveByEmail.get(acc.email.toLowerCase())
@@ -328,7 +343,17 @@
             btnManual.disabled = !isIdle
             btnManual.addEventListener('click', () => startManualLogin(acc.email, 'both'))
 
-            actions.append(btnRun, btnOpen, btnManual)
+            const btnEdit = el('button', 'btn btn-ghost btn-sm', 'Editar')
+            btnEdit.type = 'button'
+            btnEdit.disabled = !canEditAccounts
+            btnEdit.addEventListener('click', () => openAccountModal(acc))
+
+            const btnRemove = el('button', 'btn btn-danger btn-sm', 'Remover')
+            btnRemove.type = 'button'
+            btnRemove.disabled = !canEditAccounts
+            btnRemove.addEventListener('click', () => openDeleteAccountModal(acc))
+
+            actions.append(btnRun, btnOpen, btnManual, btnEdit, btnRemove)
             card.appendChild(actions)
             grid.appendChild(card)
         }
@@ -709,6 +734,7 @@
             state.status = statusRes.data
             state.points = pointsRes.data
             state.accounts = accountsRes.data?.accounts || []
+            state.accountsWritable = accountsRes.data?.writable === true
             state.sessions = sessionsRes.data?.sessions || []
             state.history = historyRes.data?.runs || []
             state.diagnostics = diagRes.data?.entries || []
@@ -944,6 +970,151 @@
         if (name === 'settings' && !state.config) loadConfig()
     }
 
+    function openAccountModal(account = null) {
+        state.editingAccountIndex = account ? account.index : null
+        const isEdit = Boolean(account)
+        $('account-modal-title').textContent = isEdit ? `Editar conta #${account.index}` : 'Adicionar conta'
+        $('btn-account-submit').textContent = isEdit ? 'Salvar alterações' : 'Adicionar conta'
+
+        $('acc-email').value = account?.email || ''
+        $('acc-password').value = ''
+        $('acc-password').placeholder = isEdit
+            ? account.hasPassword
+                ? 'Deixe vazio para manter a senha atual'
+                : 'Opcional — adicionar senha'
+            : 'Deixe vazio para login sem senha'
+        $('acc-password-hint').textContent = isEdit
+            ? account.hasPassword
+                ? 'Já existe uma senha salva para esta conta.'
+                : 'Nenhuma senha configurada (modo sem senha / Authenticator).'
+            : 'Opcional para contas com Authenticator / login manual.'
+        $('acc-clear-password').checked = false
+        $('acc-clear-password-wrap').classList.toggle('hidden', !(isEdit && account.hasPassword))
+
+        $('acc-totp').value = ''
+        $('acc-totp').placeholder = isEdit
+            ? account.hasTotp
+                ? 'Deixe vazio para manter o segredo atual'
+                : 'Opcional — chave Base32'
+            : 'Chave Base32 do Authenticator'
+        $('acc-totp-hint').textContent = isEdit
+            ? account.hasTotp
+                ? 'Já existe um segredo TOTP salvo para esta conta.'
+                : 'Nenhum segredo TOTP configurado.'
+            : 'Usado para gerar códigos 2FA automaticamente.'
+        $('acc-clear-totp').checked = false
+        $('acc-clear-totp-wrap').classList.toggle('hidden', !(isEdit && account.hasTotp))
+
+        $('acc-recovery').value = account?.recoveryEmail || ''
+        $('acc-geo').value = account?.geoLocale || 'auto'
+        $('acc-lang').value = account?.langCode || 'pt-BR'
+        $('acc-fp-desktop').checked = account?.saveFingerprint?.desktop ?? true
+        $('acc-fp-mobile').checked = account?.saveFingerprint?.mobile ?? true
+
+        const proxy = account?.proxy || null
+        $('acc-proxy-url').value = proxy?.url || ''
+        $('acc-proxy-port').value = proxy?.port ? String(proxy.port) : ''
+        $('acc-proxy-user').value = proxy?.username || ''
+        $('acc-proxy-pass').value = ''
+        $('acc-proxy-pass').placeholder = proxy?.hasCredentials ? 'Deixe vazio para manter' : 'Opcional'
+        $('acc-clear-proxy-pass').checked = false
+        $('acc-clear-proxy-pass-wrap').classList.toggle('hidden', !(isEdit && proxy?.hasCredentials))
+        $('acc-proxy-http').checked = Boolean(proxy?.proxyHttp)
+        $('acc-proxy-details').open = Boolean(proxy?.url)
+
+        $('account-modal').classList.remove('hidden')
+        $('acc-email').focus()
+    }
+
+    function closeAccountModal() {
+        state.editingAccountIndex = null
+        $('account-modal').classList.add('hidden')
+    }
+
+    async function submitAccountForm(event) {
+        event.preventDefault()
+        const isEdit = state.editingAccountIndex !== null
+        const payload = {
+            email: $('acc-email').value.trim(),
+            recoveryEmail: $('acc-recovery').value.trim(),
+            geoLocale: $('acc-geo').value.trim() || 'auto',
+            langCode: $('acc-lang').value.trim() || 'pt-BR',
+            saveFingerprintDesktop: $('acc-fp-desktop').checked,
+            saveFingerprintMobile: $('acc-fp-mobile').checked,
+            proxyUrl: $('acc-proxy-url').value.trim(),
+            proxyPort: $('acc-proxy-port').value.trim() ? Number($('acc-proxy-port').value.trim()) : 0,
+            proxyUsername: $('acc-proxy-user').value.trim(),
+            proxyHttp: $('acc-proxy-http').checked
+        }
+
+        const pwd = $('acc-password').value
+        if (isEdit && $('acc-clear-password').checked) payload.clearPassword = true
+        else if (pwd) payload.password = pwd
+
+        const totp = $('acc-totp').value.trim()
+        if (isEdit && $('acc-clear-totp').checked) payload.clearTotpSecret = true
+        else if (totp) payload.totpSecret = totp
+
+        const proxyPass = $('acc-proxy-pass').value
+        if (isEdit && $('acc-clear-proxy-pass').checked) payload.clearProxyPassword = true
+        else if (proxyPass) payload.proxyPassword = proxyPass
+
+        const submitBtn = $('btn-account-submit')
+        submitBtn.disabled = true
+        try {
+            if (isEdit) {
+                const { data } = await api(`/accounts/${state.editingAccountIndex}`, {
+                    method: 'PATCH',
+                    body: payload
+                })
+                toast(`Conta #${data.account.index} (${data.account.email}) atualizada!`)
+            } else {
+                const { data } = await api('/accounts', { method: 'POST', body: payload })
+                toast(
+                    `Conta #${data.account.index} (${data.account.email}) adicionada! Use "Login manual" ou "Rodar conta".`
+                )
+            }
+            closeAccountModal()
+            await refreshData()
+        } catch (err) {
+            toast(err.message, 'err')
+        } finally {
+            submitBtn.disabled = false
+        }
+    }
+
+    function openDeleteAccountModal(account) {
+        state.deletingAccount = account
+        $('delete-account-text').textContent =
+            `Deseja remover a conta #${account.index} (${account.email}) do arquivo .env?`
+        $('delete-account-sessions').checked = true
+        $('delete-account-modal').classList.remove('hidden')
+    }
+
+    function closeDeleteAccountModal() {
+        state.deletingAccount = null
+        $('delete-account-modal').classList.add('hidden')
+    }
+
+    async function confirmDeleteAccount() {
+        const account = state.deletingAccount
+        if (!account) return
+        const deleteSessions = $('delete-account-sessions').checked
+        const btn = $('btn-delete-confirm')
+        btn.disabled = true
+        try {
+            const qs = deleteSessions ? '?deleteSessions=true' : ''
+            await api(`/accounts/${account.index}${qs}`, { method: 'DELETE' })
+            toast(`Conta #${account.index} (${account.email}) removida.`)
+            closeDeleteAccountModal()
+            await refreshData()
+        } catch (err) {
+            toast(err.message, 'err')
+        } finally {
+            btn.disabled = false
+        }
+    }
+
     function wireEvents() {
         document.querySelectorAll('.tab').forEach(btn => {
             btn.addEventListener('click', () => selectTab(btn.dataset.tab))
@@ -992,6 +1163,21 @@
             else localStorage.removeItem(TOKEN_STORAGE_KEY)
             closeTokenModal()
             bootstrap()
+        })
+
+        $('btn-add-account').addEventListener('click', () => openAccountModal(null))
+        $('btn-add-account-sessions').addEventListener('click', () => openAccountModal(null))
+        $('btn-account-cancel').addEventListener('click', closeAccountModal)
+        $('account-form').addEventListener('submit', submitAccountForm)
+        $('btn-delete-cancel').addEventListener('click', closeDeleteAccountModal)
+        $('btn-delete-confirm').addEventListener('click', confirmDeleteAccount)
+
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                closeAccountModal()
+                closeDeleteAccountModal()
+                closeTokenModal()
+            }
         })
     }
 

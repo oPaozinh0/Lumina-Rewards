@@ -105,6 +105,9 @@
                     <div class="section-header">
                         <h2>Contas</h2>
                         <div class="section-actions">
+                            <button id="btn-add-account" class="btn btn-primary btn-sm" type="button">
+                                + Adicionar conta
+                            </button>
                             <button id="btn-refresh-all" class="btn btn-ghost btn-sm" type="button">Atualizar</button>
                         </div>
                     </div>
@@ -163,6 +166,9 @@
                                 <input id="session-fresh-toggle" type="checkbox" />
                                 <span>Ignorar cookies antigos (--fresh)</span>
                             </label>
+                            <button id="btn-add-account-sessions" class="btn btn-primary btn-sm" type="button">
+                                + Adicionar conta
+                            </button>
                             <button id="btn-regen-all" class="btn btn-secondary btn-sm" type="button">
                                 Regenerar todas (auto)
                             </button>
@@ -424,6 +430,184 @@
                     </div>
                 </section>
             </main>
+        </div>
+
+        <!-- ACCOUNT MODAL -->
+        <div
+            id="account-modal"
+            class="modal-backdrop hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="account-modal-title"
+        >
+            <div class="modal-card modal-card-lg">
+                <h2 id="account-modal-title">Adicionar conta</h2>
+                <p id="account-modal-sub" class="muted">
+                    Os dados são salvos localmente no arquivo <code>.env</code> e carregados imediatamente.
+                </p>
+                <form id="account-form" class="account-form">
+                    <div class="form-grid">
+                        <div class="field-stack span-2">
+                            <label for="acc-email">E-mail Microsoft *</label>
+                            <input
+                                id="acc-email"
+                                class="input"
+                                type="email"
+                                placeholder="seuemail@outlook.com"
+                                autocomplete="off"
+                                required
+                            />
+                        </div>
+
+                        <div class="field-stack">
+                            <label for="acc-password">Senha (opcional)</label>
+                            <input
+                                id="acc-password"
+                                class="input"
+                                type="password"
+                                placeholder="Deixe vazio para login sem senha"
+                                autocomplete="new-password"
+                            />
+                            <span id="acc-password-hint" class="field-hint">
+                                Opcional para contas com Authenticator / login manual.
+                            </span>
+                            <label id="acc-clear-password-wrap" class="toggle-inline hidden">
+                                <input id="acc-clear-password" type="checkbox" />
+                                <span>Remover senha salva</span>
+                            </label>
+                        </div>
+
+                        <div class="field-stack">
+                            <label for="acc-totp">Segredo TOTP 2FA (opcional)</label>
+                            <input
+                                id="acc-totp"
+                                class="input"
+                                type="password"
+                                placeholder="Chave Base32 do Authenticator"
+                                autocomplete="off"
+                            />
+                            <span id="acc-totp-hint" class="field-hint"
+                                >Usado para gerar códigos 2FA automaticamente.</span
+                            >
+                            <label id="acc-clear-totp-wrap" class="toggle-inline hidden">
+                                <input id="acc-clear-totp" type="checkbox" />
+                                <span>Remover TOTP salvo</span>
+                            </label>
+                        </div>
+
+                        <div class="field-stack span-2">
+                            <label for="acc-recovery">E-mail de recuperação (opcional)</label>
+                            <input
+                                id="acc-recovery"
+                                class="input"
+                                type="email"
+                                placeholder="recuperacao@exemplo.com"
+                                autocomplete="off"
+                            />
+                        </div>
+
+                        <div class="field-stack">
+                            <label for="acc-geo">País (GEO_LOCALE)</label>
+                            <input id="acc-geo" class="input" type="text" value="auto" placeholder="auto, BR, US..." />
+                            <span class="field-hint"
+                                >Use <code>auto</code> ou sigla de 2 letras (ex.: <code>BR</code>).</span
+                            >
+                        </div>
+
+                        <div class="field-stack">
+                            <label for="acc-lang">Idioma do navegador (LANG_CODE)</label>
+                            <input id="acc-lang" class="input" type="text" value="pt-BR" placeholder="pt-BR, en..." />
+                            <span class="field-hint">Tag BCP 47 (ex.: <code>pt-BR</code>, <code>en</code>).</span>
+                        </div>
+                    </div>
+
+                    <div class="switch-list two-col">
+                        <label class="switch-row">
+                            <span>Salvar fingerprint Desktop</span>
+                            <input id="acc-fp-desktop" type="checkbox" checked />
+                        </label>
+                        <label class="switch-row">
+                            <span>Salvar fingerprint Mobile</span>
+                            <input id="acc-fp-mobile" type="checkbox" checked />
+                        </label>
+                    </div>
+
+                    <details id="acc-proxy-details" class="proxy-box">
+                        <summary>Configurações de Proxy (opcional)</summary>
+                        <div class="form-grid proxy-fields">
+                            <div class="field-stack">
+                                <label for="acc-proxy-url">URL do Proxy</label>
+                                <input
+                                    id="acc-proxy-url"
+                                    class="input"
+                                    type="text"
+                                    placeholder="http://host ou socks5://host"
+                                />
+                            </div>
+                            <div class="field-stack">
+                                <label for="acc-proxy-port">Porta</label>
+                                <input
+                                    id="acc-proxy-port"
+                                    class="input"
+                                    type="number"
+                                    min="0"
+                                    max="65535"
+                                    placeholder="0"
+                                />
+                            </div>
+                            <div class="field-stack">
+                                <label for="acc-proxy-user">Usuário</label>
+                                <input id="acc-proxy-user" class="input" type="text" autocomplete="off" />
+                            </div>
+                            <div class="field-stack">
+                                <label for="acc-proxy-pass">Senha do Proxy</label>
+                                <input
+                                    id="acc-proxy-pass"
+                                    class="input"
+                                    type="password"
+                                    placeholder="Opcional"
+                                    autocomplete="new-password"
+                                />
+                                <label id="acc-clear-proxy-pass-wrap" class="toggle-inline hidden">
+                                    <input id="acc-clear-proxy-pass" type="checkbox" />
+                                    <span>Remover senha do proxy</span>
+                                </label>
+                            </div>
+                        </div>
+                        <label class="switch-row">
+                            <span>Usar proxy também em requisições HTTP (PROXY_HTTP)</span>
+                            <input id="acc-proxy-http" type="checkbox" />
+                        </label>
+                    </details>
+
+                    <div class="modal-actions">
+                        <button id="btn-account-cancel" class="btn btn-ghost" type="button">Cancelar</button>
+                        <button id="btn-account-submit" class="btn btn-primary" type="submit">Salvar conta</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- DELETE ACCOUNT MODAL -->
+        <div
+            id="delete-account-modal"
+            class="modal-backdrop hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+        >
+            <div class="modal-card">
+                <h2 id="delete-account-title">Remover conta</h2>
+                <p id="delete-account-text" class="muted">Tem certeza que deseja remover esta conta?</p>
+                <label class="switch-row mt-sm">
+                    <span>Também apagar sessões salvas (cookies)</span>
+                    <input id="delete-account-sessions" type="checkbox" checked />
+                </label>
+                <div class="modal-actions">
+                    <button id="btn-delete-cancel" class="btn btn-ghost" type="button">Cancelar</button>
+                    <button id="btn-delete-confirm" class="btn btn-danger" type="button">Remover conta</button>
+                </div>
+            </div>
         </div>
 
         <!-- TOKEN MODAL -->
