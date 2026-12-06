@@ -97,7 +97,7 @@ function integerSetting(name, value, fallback, { min = 1, max = Number.MAX_SAFE_
 }
 
 let pkgVersion = '0.0.0'
-let pkgName = 'microsoft-rewards-script'
+let pkgName = 'lumina-rewards'
 try {
     const pkg = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'))
     pkgVersion = pkg.version ?? pkgVersion

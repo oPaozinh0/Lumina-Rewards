@@ -38,7 +38,7 @@ export class ProcessManager extends EventEmitter {
         stopTimeoutMs = 15000,
         logBufferSize = 2000,
         historySize = 20,
-        name = 'microsoft-rewards-script',
+        name = 'lumina-rewards',
         version = '0.0.0'
     }) {
         super()

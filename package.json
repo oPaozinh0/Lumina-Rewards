@@ -1,9 +1,9 @@
 {
-    "name": "microsoft-rewards-script",
+    "name": "lumina-rewards",
     "version": "5.2.0",
-    "description": "Lumina — Microsoft Rewards desktop automation with browser and API modes.",
+    "description": "Lumina Rewards — Native desktop & automation suite for Microsoft Rewards with Browser and API modes.",
     "main": "electron/main.cjs",
-    "author": "Netsky",
+    "author": "oPaozinh0",
     "license": "GPL-3.0-or-later",
     "engines": {
         "node": ">=24.0.0"
@@ -23,7 +23,7 @@
         "desktop:build": "npm run build && electron-builder --win nsis --publish never",
         "desktop:release": "node ./scripts/main/releaseDesktop.js",
         "kill-chrome-win": "node ./scripts/main/killBrowser.js",
-        "create-docker": "docker build -t microsoft-rewards-script-docker .",
+        "create-docker": "docker build -t lumina-rewards-docker .",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
         "format": "prettier --write .",
@@ -36,12 +36,14 @@
         "check": "npm run build && npm run check:api && npm run lint && npm run format:check"
     },
     "keywords": [
-        "Bing Rewards",
+        "Lumina",
+        "Lumina Rewards",
         "Microsoft Rewards",
-        "Bot",
-        "Script",
+        "Bing Rewards",
+        "Electron",
+        "Desktop App",
         "TypeScript",
-        "Playwright"
+        "Patchright"
     ],
     "devDependencies": {
         "@eslint/js": "^10.0.1",
@@ -79,13 +81,13 @@
         "glob": "^14.0.3",
         "minimatch": "^11.0.3"
     },
-    "homepage": "https://github.com/TheNetsky/Microsoft-Rewards-Script/#readme",
+    "homepage": "https://github.com/oPaozinh0/Lumina-Rewards#readme",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/TheNetsky/Microsoft-Rewards-Script.git"
+        "url": "git+https://github.com/oPaozinh0/Lumina-Rewards.git"
     },
     "bugs": {
-        "url": "https://github.com/TheNetsky/Microsoft-Rewards-Script/issues"
+        "url": "https://github.com/oPaozinh0/Lumina-Rewards/issues"
     },
     "build": {
         "appId": "com.opaozinh0.lumina",
@@ -140,7 +142,7 @@
             {
                 "provider": "github",
                 "owner": "oPaozinh0",
-                "repo": "Microsoft-Rewards-Script",
+                "repo": "Lumina-Rewards",
                 "releaseType": "release"
             }
         ]
