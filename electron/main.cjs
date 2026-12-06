@@ -41,6 +41,8 @@ const START_HIDDEN = process.argv.includes('--hidden')
 const singleInstanceLock = app.requestSingleInstanceLock()
 if (!singleInstanceLock) {
     app.quit()
+} else if (process.platform === 'win32') {
+    app.setAppUserModelId(app.isPackaged ? 'com.opaozinh0.lumina' : 'com.opaozinh0.lumina.dev')
 }
 
 let mainWindow = null
@@ -1090,6 +1092,7 @@ function createTray() {
 function createMainWindow(uiUrl) {
     const saved = loadWindowState()
     const iconFile = getIconPath('icon.ico') ?? getIconPath('icon.png')
+    const windowIcon = iconFile ? nativeImage.createFromPath(iconFile) : null
 
     mainWindow = new BrowserWindow({
         width: saved.width,
@@ -1111,6 +1114,10 @@ function createMainWindow(uiUrl) {
             spellcheck: false
         }
     })
+
+    if (windowIcon && !windowIcon.isEmpty()) {
+        mainWindow.setIcon(windowIcon)
+    }
 
     Menu.setApplicationMenu(null)
 
@@ -1417,7 +1424,6 @@ if (singleInstanceLock) {
 
     app.whenReady()
         .then(async () => {
-            app.setAppUserModelId('com.opaozinh0.lumina')
             app.setName(APP_TITLE)
             dataDir = resolveDataDir()
             migrateLegacyAppDataIfNeeded(dataDir)
