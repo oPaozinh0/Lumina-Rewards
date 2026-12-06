@@ -1,5 +1,6 @@
 export const API_ENDPOINTS = [
     'GET /',
+    'GET /ui',
     'GET /health',
     'GET /status',
     'GET /plan',
@@ -20,6 +21,9 @@ export const API_ENDPOINTS = [
     'PATCH /schedule',
     'GET /sessions',
     'POST /sessions/regenerate',
+    'POST /sessions/manual-login',
+    'POST /sessions/open',
+    'POST /sessions/kill-browsers',
     'DELETE /sessions/:email',
     'GET /diagnostics',
     'GET /diagnostics/:name/:file',

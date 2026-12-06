@@ -30,7 +30,13 @@ export function createSettingsRoutes({
             const data = reveal ? loaded.data : redactSecrets(loaded.data)
             const revision = configRevision(loaded.data)
             res.setHeader('ETag', revision)
-            return sendJson(res, 200, { path: loaded.path, redacted: !reveal, config: data, revision })
+            return sendJson(res, 200, {
+                path: loaded.path,
+                redacted: !reveal,
+                writable: ALLOW_CONFIG_WRITE,
+                config: data,
+                revision
+            })
         }
 
         if (method === 'GET' && pathname === '/config/diff') {

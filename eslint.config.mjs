@@ -29,6 +29,15 @@ export default defineConfig(
     },
 
     {
+        files: ['src/ui/**/*.js'],
+        languageOptions: {
+            globals: {
+                ...globals.browser
+            }
+        }
+    },
+
+    {
         files: ['scripts/main/manualLogin.js'],
         rules: {
             'no-empty': ['error', { allowEmptyCatch: true }]

@@ -16,6 +16,8 @@
         "dev": "ts-node ./src/index.ts -dev",
         "api": "node ./dist/control-api/server.js",
         "dev:api": "npm run build && node ./dist/control-api/server.js",
+        "ui": "node ./dist/control-api/server.js --ui --open",
+        "dev:ui": "npm run build && node ./dist/control-api/server.js --ui --open",
         "kill-chrome-win": "node ./scripts/main/killBrowser.js",
         "create-docker": "docker build -t microsoft-rewards-script-docker .",
         "lint": "eslint .",

@@ -26,12 +26,19 @@ export function createMonitoringRoutes({ projectRoot, pm, name, version, token, 
         }
 
         if (method === 'GET' && pathname === '/') {
+            const accept = String(req.headers.accept ?? '')
+            if (accept.includes('text/html') && !accept.includes('application/json')) {
+                res.writeHead(302, { Location: '/ui' })
+                res.end()
+                return
+            }
             return sendJson(res, 200, {
                 name: name,
                 version: version,
                 message: 'Control API',
                 authRequired: Boolean(token),
                 stateless: false,
+                uiUrl: '/ui',
                 endpoints: API_ENDPOINTS
             })
         }

@@ -48,7 +48,9 @@ export function createAccessControl({ token, corsOrigin }) {
                 return false
             }
             const origin = req.headers.origin
-            if ((origin && origin !== corsOrigin) || !['127.0.0.1', 'localhost', '[::1]'].includes(host)) {
+            const sameOrigin = req.headers.host ? `http://${req.headers.host}` : null
+            const allowedOrigin = !origin || origin === corsOrigin || (sameOrigin !== null && origin === sameOrigin)
+            if (!allowedOrigin || !['127.0.0.1', 'localhost', '[::1]'].includes(host)) {
                 sendJson(res, 403, {
                     error: 'Untrusted local API origin or host. Configure API_TOKEN for remote access.'
                 })

@@ -1,6 +1,7 @@
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
+import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import chalk from 'chalk'
 
@@ -11,6 +12,7 @@ import { createSettingsRoutes } from './routes/settings.js'
 import { createSessionRoutes } from './routes/sessions.js'
 import { createDiagnosticRoutes } from './routes/diagnostics.js'
 import { createRunRoutes } from './routes/run.js'
+import { createUiRoutes } from './routes/ui.js'
 import { sendJson, sendRequestError, containsControlCharacters } from './http.js'
 import { createEventStream } from './eventStream.js'
 import { resolveRunCommand, resolveSessionCommand } from './runCommand.js'
@@ -31,23 +33,27 @@ const projectRoot = getProjectRoot(__dirname)
 
 loadEnvFile(projectRoot)
 
-const cliArgs = parseArgs(process.argv.slice(2), { boolean: ['help', 'h'] })
+const cliArgs = parseArgs(process.argv.slice(2), { boolean: ['help', 'h', 'ui', 'open'] })
 
 function printHelp() {
     console.log(`
-Microsoft Rewards control API
+Microsoft Rewards control API & Web UI
 
 Usage:
   npm run api
-  npm run api -- [--host <address>] [--port <number>] [--token <token>]
+  npm run ui
+  npm run api -- [--host <address>] [--port <number>] [--token <token>] [--ui] [--open]
 
 Options:
   --host        Listen address. Defaults to API_HOST or 127.0.0.1.
   --port        Listen port from 1 to 65535. Defaults to API_PORT or 3010.
   --token       One-time API token. API_TOKEN from .env takes precedence.
+  --ui          Enable local UI convenience mode (allows local config editing on loopback).
+  --open        Automatically open the Web UI in your default browser on startup.
   --help        Show this help.
 
 Examples:
+  npm run ui
   npm run api
   npm run api -- --port 3010
   npm run api -- --host 0.0.0.0 --port 3010 --token "YOUR_API_TOKEN"
@@ -61,7 +67,7 @@ if (cliArgs.help || cliArgs.h) {
     process.exit(0)
 }
 
-const unknownOptions = findUnknownOptions(cliArgs, ['host', 'port', 'token', 'help', 'h'])
+const unknownOptions = findUnknownOptions(cliArgs, ['host', 'port', 'token', 'ui', 'open', 'help', 'h'])
 if (unknownOptions.length) {
     failUsage(
         `Unknown option${unknownOptions.length === 1 ? '' : 's'}: ${unknownOptions.map(v => `--${v}`).join(', ')}`
@@ -102,7 +108,10 @@ const PORT =
         ? integerSetting('--port', cliArgs.port, 3010, { max: 65535 })
         : integerSetting('API_PORT', envStr('API_PORT'), 3010, { max: 65535 })
 const TOKEN = envStr('API_TOKEN') ?? (typeof cliArgs.token === 'string' ? cliArgs.token : undefined)
-if (!TOKEN && !['127.0.0.1', 'localhost', '::1'].includes(HOST)) {
+const IS_LOOPBACK_HOST = ['127.0.0.1', 'localhost', '::1'].includes(HOST)
+const UI_MODE = cliArgs.ui === true
+const OPEN_BROWSER = cliArgs.open === true
+if (!TOKEN && !IS_LOOPBACK_HOST) {
     failUsage('API_TOKEN is required when listening on a non-loopback address.')
 }
 const CORS_ORIGIN = envStr('API_CORS_ORIGIN') ?? (TOKEN ? '*' : 'http://localhost:3000')
@@ -111,7 +120,7 @@ const STOP_TIMEOUT_MS = integerSetting('API_STOP_TIMEOUT_MS', envStr('API_STOP_T
 const ALLOW_ENV_OVERRIDES = envBool('API_ALLOW_ENV_OVERRIDES', false)
 const REVEAL_ENABLED = envBool('API_ALLOW_CONFIG_REVEAL', false)
 const DEBUG_LOGS = envBool('CONFIG_DEBUG_LOGS', loadConfigSafe(projectRoot)?.data?.debugLogs === true)
-const ALLOW_CONFIG_WRITE = envBool('API_ALLOW_CONFIG_WRITE', false)
+const ALLOW_CONFIG_WRITE = envBool('API_ALLOW_CONFIG_WRITE', UI_MODE && IS_LOOPBACK_HOST)
 const ALLOW_SCHEDULE_WRITE = envBool('API_ALLOW_SCHEDULE_WRITE', false)
 
 const RUN_HISTORY = integerSetting('API_RUN_HISTORY', envStr('API_RUN_HISTORY'), 20)
@@ -169,12 +178,27 @@ const settings = createSettingsRoutes({
 const sessions = createSessionRoutes({ projectRoot, pm, allowEnvOverrides: ALLOW_ENV_OVERRIDES })
 const diagnostics = createDiagnosticRoutes(DIAG_DIR)
 const runs = createRunRoutes({ pm, allowEnvOverrides: ALLOW_ENV_OVERRIDES, shutdown })
+const ui = createUiRoutes({ projectRoot })
 const routes = [
     { path: /^\/(?:config(?:\/(?:diff|sync))?|schedule)$/, handle: settings },
     { path: /^\/sessions(?:\/.*)?$/, handle: sessions },
     { path: /^\/diagnostics(?:\/.*)?$/, handle: diagnostics },
     { path: /^\/(?:start|stop|restart|shutdown)$/, handle: runs }
 ]
+
+function openUrlInBrowser(url) {
+    try {
+        if (process.platform === 'win32') {
+            spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+        } else if (process.platform === 'darwin') {
+            spawn('open', [url], { detached: true, stdio: 'ignore' }).unref()
+        } else {
+            spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref()
+        }
+    } catch (error) {
+        log('WARN', `Could not automatically open browser: ${error instanceof Error ? error.message : error}`)
+    }
+}
 
 async function requestHandler(req, res) {
     let url
@@ -183,9 +207,31 @@ async function requestHandler(req, res) {
     } catch {
         return sendJson(res, 400, { error: 'Invalid request URL.', code: 'BAD_REQUEST' })
     }
-    if (!authorize(req, res, url)) return
     const pathname = url.pathname.replace(/\/+$/, '') || '/'
     const method = req.method ?? 'GET'
+    if (pathname === '/ui' || pathname.startsWith('/ui/')) {
+        if (!TOKEN) {
+            let host
+            try {
+                host = new URL(`http://${req.headers.host || 'localhost'}`).hostname
+            } catch {
+                return sendJson(res, 400, { error: 'Invalid request host.', code: 'BAD_REQUEST' })
+            }
+            if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) {
+                return sendJson(res, 403, { error: 'Untrusted local UI host.' })
+            }
+        }
+        return ui(req, res, url, method, pathname)
+    }
+    if (method === 'GET' && pathname === '/') {
+        const accept = String(req.headers.accept ?? '')
+        if (accept.includes('text/html') && !accept.includes('application/json')) {
+            res.writeHead(302, { Location: '/ui' })
+            res.end()
+            return
+        }
+    }
+    if (!authorize(req, res, url)) return
     if (method === 'GET' && pathname === '/events') return handleEventStream(req, res, url)
     const route = routes.find(route => route.path.test(pathname))
     return (route?.handle ?? monitoring)(req, res, url, method, pathname)
@@ -213,7 +259,9 @@ server.on('error', err => {
 })
 
 server.listen(PORT, HOST, () => {
-    log('INFO', `${pkgName} control API listening on http://${HOST}:${PORT} (headless - no UI)`)
+    const browserHost = HOST === '0.0.0.0' || HOST === '::' ? '127.0.0.1' : HOST
+    const uiUrl = `http://${browserHost}:${PORT}/ui`
+    log('INFO', `${pkgName} control API listening on http://${HOST}:${PORT} | Web UI: ${uiUrl}`)
     log('INFO', `Launch command: ${command} ${args.join(' ')}`.trim())
     log(
         'INFO',
@@ -223,8 +271,11 @@ server.listen(PORT, HOST, () => {
         'INFO',
         `Live state: memory-only; completed summaries: config/run-history.json | config writes: ${ALLOW_CONFIG_WRITE ? 'on' : 'off'} | schedule writes: ${ALLOW_SCHEDULE_WRITE ? 'on' : 'off'} | session deletion: account-scoped`
     )
-    if (!TOKEN) {
-        log('WARN', 'No API_TOKEN set; configure a token to authenticate dashboard connections.')
+    if (!TOKEN && !UI_MODE) {
+        log('WARN', 'No API_TOKEN set; configure a token to authenticate remote dashboard connections.')
+    }
+    if (OPEN_BROWSER) {
+        openUrlInBrowser(uiUrl)
     }
 
     const ready = {
@@ -233,7 +284,8 @@ server.listen(PORT, HOST, () => {
         pid: process.pid,
         name: pkgName,
         version: pkgVersion,
-        auth: Boolean(TOKEN)
+        auth: Boolean(TOKEN),
+        uiUrl
     }
     process.stdout.write(`__API_READY__ ${JSON.stringify(ready)}\n`)
 })
