@@ -6,7 +6,14 @@ const UI_FILES = {
     '/ui': { file: 'index.html', contentType: 'text/html; charset=utf-8' },
     '/ui/index.html': { file: 'index.html', contentType: 'text/html; charset=utf-8' },
     '/ui/styles.css': { file: 'styles.css', contentType: 'text/css; charset=utf-8' },
-    '/ui/app.js': { file: 'app.js', contentType: 'application/javascript; charset=utf-8' }
+    '/ui/i18n.js': { file: 'i18n.js', contentType: 'application/javascript; charset=utf-8' },
+    '/ui/app.js': { file: 'app.js', contentType: 'application/javascript; charset=utf-8' },
+    '/ui/locales/pt-BR.json': {
+        file: path.join('locales', 'pt-BR.json'),
+        contentType: 'application/json; charset=utf-8'
+    },
+    '/ui/locales/en.json': { file: path.join('locales', 'en.json'), contentType: 'application/json; charset=utf-8' },
+    '/ui/locales/es.json': { file: path.join('locales', 'es.json'), contentType: 'application/json; charset=utf-8' }
 }
 
 function resolveUiDir(projectRoot) {

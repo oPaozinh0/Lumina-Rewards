@@ -45,7 +45,8 @@ const ACTIVITY_REASONS: Record<string, string> = {
     'activation-acknowledged': 'Activation acknowledged by the service',
     'already-active': 'Already activated',
     'already-complete': 'Already completed',
-    'mobile-not-applicable': 'Activity only applies to desktop'
+    'mobile-not-applicable': 'Activity only applies to desktop',
+    'level-1-no-mobile-quota': 'Mobile search quota unlocks at Level 2'
 }
 
 export function activityLabel(activity: string): string {

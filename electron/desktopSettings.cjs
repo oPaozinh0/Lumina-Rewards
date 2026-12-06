@@ -5,8 +5,10 @@ const path = require('node:path')
 const { randomUUID } = require('node:crypto')
 
 const SETTINGS_FILENAME = 'desktop-settings.json'
+const ALLOWED_LANGUAGES = new Set(['auto', 'pt-BR', 'en', 'es'])
 
 const DEFAULT_SETTINGS = Object.freeze({
+    language: 'auto',
     closeToTray: true,
     minimizeNoticeShown: false,
     launchAtLogin: false,
@@ -77,6 +79,8 @@ function sanitizeSettings(raw, base = cloneDefaults()) {
         (sched.jitterMinutes !== undefined && nextJitter !== prevSched.jitterMinutes)
 
     return {
+        language:
+            typeof src.language === 'string' && ALLOWED_LANGUAGES.has(src.language) ? src.language : base.language,
         closeToTray: typeof src.closeToTray === 'boolean' ? src.closeToTray : base.closeToTray,
         minimizeNoticeShown:
             typeof src.minimizeNoticeShown === 'boolean' ? src.minimizeNoticeShown : base.minimizeNoticeShown,

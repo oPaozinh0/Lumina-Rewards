@@ -5,19 +5,14 @@
     const OUTER_RING_CIRCUMFERENCE = 414.7
     const INNER_RING_CIRCUMFERENCE = 326.7
 
-    const SOURCE_LABELS = {
-        desktopSearch: 'Buscas Desktop',
-        mobileSearch: 'Buscas Mobile',
-        dailySet: 'Daily Set',
-        morePromotions: 'Mais Promoções',
-        punchCards: 'Punchcards',
-        appPromotions: 'Promoções App',
-        dailyCheckIn: 'Check-In Diário',
-        readToEarn: 'Read to Earn',
-        bonusPoints: 'Pontos Bônus',
-        bonusSearches: 'Buscas Bônus',
-        visualSearch: 'Visual Search',
-        unattributed: 'Outras fontes'
+    const i18n = window.luminaI18n
+    const t = (key, params) => (i18n ? i18n.t(key, params) : key)
+    const intlLocale = () => (i18n ? i18n.getIntlLocale() : 'pt-BR')
+
+    function sourceLabel(key) {
+        const path = `sources.${key}`
+        const val = t(path)
+        return val !== path ? val : key
     }
 
     function loadStoredGoal() {
@@ -54,6 +49,8 @@
         configWritable: false,
         desktopSettings: null,
         scheduleState: null,
+        sseStatus: 'connecting',
+        isMaximized: false,
         goal: loadStoredGoal(),
         analyticsDays: 7,
         analyticsAccount: 'all',
@@ -97,7 +94,9 @@
             state.authRequired = true
             $('btn-token-modal').classList.remove('hidden')
             openTokenModal()
-            throw new Error('Token da API necessário ou inválido.')
+            const authErr = new Error(t('toasts.apiTokenError'))
+            authErr.isAuthError = true
+            throw authErr
         }
         const text = await res.text()
         let data
@@ -126,7 +125,7 @@
         if (!ts) return '—'
         const d = new Date(ts)
         if (Number.isNaN(d.getTime())) return '—'
-        return d.toLocaleString('pt-BR', {
+        return d.toLocaleString(intlLocale(), {
             day: '2-digit',
             month: '2-digit',
             hour: '2-digit',
@@ -139,12 +138,12 @@
         if (!ts) return ''
         const d = new Date(ts)
         if (Number.isNaN(d.getTime())) return ''
-        return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        return d.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     }
 
     function formatNumber(n) {
         if (typeof n !== 'number' || !Number.isFinite(n)) return '—'
-        return n.toLocaleString('pt-BR')
+        return n.toLocaleString(intlLocale())
     }
 
     function formatUptime(sec) {
@@ -160,15 +159,15 @@
     function translateState(raw) {
         switch (raw) {
             case 'idle':
-                return 'Pronto'
+                return t('state.idle')
             case 'starting':
-                return 'Iniciando'
+                return t('state.starting')
             case 'running':
-                return 'Executando'
+                return t('state.running')
             case 'stopping':
-                return 'Parando'
+                return t('state.stopping')
             default:
-                return raw || 'Pronto'
+                return raw || t('state.idle')
         }
     }
 
@@ -180,16 +179,9 @@
     }
 
     function translateOutcome(status) {
-        const map = {
-            completed: 'Concluído',
-            partial: 'Parcial',
-            failed: 'Falhou',
-            cancelled: 'Cancelado',
-            interrupted: 'Interrompido',
-            skipped: 'Pulado',
-            running: 'Rodando'
-        }
-        return map[status] || status || 'Aguardando'
+        const known = ['completed', 'partial', 'failed', 'cancelled', 'interrupted', 'skipped', 'running']
+        if (known.includes(status)) return t(`outcome.${status}`)
+        return status || t('outcome.waiting')
     }
 
     function el(tag, className, text) {
@@ -254,8 +246,8 @@
             const key = localDateKey(d)
             keys.push({
                 key,
-                shortLabel: d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
-                fullLabel: d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }),
+                shortLabel: d.toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit' }),
+                fullLabel: d.toLocaleDateString(intlLocale(), { weekday: 'short', day: '2-digit', month: '2-digit' }),
                 points: 0
             })
             buckets.set(key, keys[keys.length - 1])
@@ -295,7 +287,9 @@
     function evaluateAccountHealth(acc, live, sess) {
         const hasDesk = Boolean(sess?.desktop?.hasStorageState)
         const hasMob = Boolean(sess?.mobile?.hasStorageState)
-        const errText = live?.error || acc.lastError
+        const notices = i18n
+            ? i18n.classifyAccountNotices(acc, live)
+            : { items: [], hasCriticalError: false, hasWarning: false, hasInfoOnly: false, rawText: '' }
         const status =
             live?.status ||
             acc.lastStatus ||
@@ -306,36 +300,70 @@
                 ? acc.lastEarnable.remaining
                 : 0
 
-        if (status === 'failed' || status === 'interrupted' || acc.lastSuccess === false || errText) {
+        const isCriticalFailure =
+            notices.hasCriticalError ||
+            status === 'failed' ||
+            status === 'interrupted' ||
+            (acc.lastSuccess === false && !notices.hasInfoOnly && !notices.hasWarning && status !== 'partial')
+
+        if (isCriticalFailure) {
             return {
                 kind: 'err',
-                label: 'Erro na última coleta',
+                label: t('health.lastRunError'),
                 pending: true,
-                reason: errText || 'A última execução desta conta falhou ou foi interrompida.'
-            }
-        }
-        if (status === 'partial' || incompleteCount > 0 || earnableRemaining > 0) {
-            return {
-                kind: 'warn',
-                label: earnableRemaining > 0 ? `+${formatNumber(earnableRemaining)} pts restantes` : 'Pontos pendentes',
-                pending: true,
-                reason: 'Ainda existem tarefas ou buscas disponíveis (ex.: cooldown de busca).'
+                reason: notices.items[0]?.detail || t('health.reasonCriticalError'),
+                notices
             }
         }
         if (!hasDesk && !hasMob) {
             return {
                 kind: 'err',
-                label: 'Sem sessão',
+                label: t('health.noSession'),
                 pending: false,
-                reason: 'Nenhuma sessão salva (Desktop/Mobile). Faça login manual.'
+                reason: t('health.reasonNoSession'),
+                notices
+            }
+        }
+        if (earnableRemaining > 0 || notices.hasWarning) {
+            return {
+                kind: 'warn',
+                label:
+                    earnableRemaining > 0
+                        ? t('health.pendingPointsCount', { points: formatNumber(earnableRemaining) })
+                        : t('health.pendingPoints'),
+                pending: true,
+                reason: notices.items.find(item => item.severity === 'warn')?.detail || t('health.reasonPendingPoints'),
+                notices
+            }
+        }
+        if (notices.hasInfoOnly) {
+            return {
+                kind: 'info',
+                label:
+                    notices.items.length === 1
+                        ? t('health.minorNoticesOne')
+                        : t('health.minorNotices', { count: notices.items.length }),
+                pending: false,
+                reason: t('health.reasonMinorNotices'),
+                notices
+            }
+        }
+        if (status === 'partial' || incompleteCount > 0) {
+            return {
+                kind: 'warn',
+                label: t('health.pendingPoints'),
+                pending: true,
+                reason: t('health.reasonPendingPoints'),
+                notices
             }
         }
         if (!hasDesk || !hasMob) {
             return {
                 kind: 'warn',
-                label: hasDesk ? 'Falta Mobile' : 'Falta Desktop',
+                label: hasDesk ? t('health.missingMobile') : t('health.missingDesktop'),
                 pending: false,
-                reason: 'Apenas uma das sessões está salva.'
+                reason: t('health.reasonPartialSession'),
+                notices
             }
         }
         if (status === 'completed' || acc.lastSuccess === true) {
@@ -343,16 +371,18 @@
             const ranToday = acc.lastRunAt && localDateKey(acc.lastRunAt) === todayKey
             return {
                 kind: 'ok',
-                label: ranToday ? 'Completa hoje' : 'Saudável',
+                label: ranToday ? t('health.completeToday') : t('health.healthy'),
                 pending: false,
-                reason: 'Todas as atividades registradas na última coleta foram concluídas.'
+                reason: t('health.reasonHealthy'),
+                notices
             }
         }
         return {
             kind: 'muted',
-            label: 'Aguardando coleta',
+            label: t('health.waiting'),
             pending: false,
-            reason: 'Conta pronta para a primeira coleta.'
+            reason: t('health.reasonWaiting'),
+            notices
         }
     }
 
@@ -409,16 +439,21 @@
 
         strip.classList.remove('hidden')
         strip.classList.toggle('is-ready', ready)
-        $('hero-goal-badge').textContent = ready ? 'Pronta para resgatar' : 'Meta'
+        $('hero-goal-badge').textContent = ready ? t('hero.goalReadyBadge') : t('hero.goalBadge')
         $('hero-goal-label').textContent = goal.name
         $('hero-goal-account').textContent = state.accounts.length > 1 ? `· ${best.acc.email}` : ''
-        $('hero-goal-numbers').textContent =
-            `${formatNumber(best.balance)} / ${formatNumber(goal.targetPoints)} pts (${pct}%)`
+        $('hero-goal-numbers').textContent = t('hero.goalNumbers', {
+            current: formatNumber(best.balance),
+            target: formatNumber(goal.targetPoints),
+            pct
+        })
         $('hero-goal-eta').textContent = ready
-            ? '100% atingida!'
+            ? t('hero.goalReadyEta')
             : etaDays !== null
-              ? `~${etaDays} ${etaDays === 1 ? 'dia' : 'dias'}`
-              : `faltam ${formatNumber(remaining)} pts`
+              ? etaDays === 1
+                  ? t('hero.goalDaysOne', { days: etaDays })
+                  : t('hero.goalDaysMany', { days: etaDays })
+              : t('hero.goalRemaining', { points: formatNumber(remaining) })
         $('hero-goal-fill').style.width = `${pct}%`
     }
 
@@ -431,7 +466,7 @@
             heroChip.classList.toggle('hidden', !show)
             heroSep.classList.toggle('hidden', !show)
             if (show) {
-                heroChip.textContent = `Agendada: ${sched.nextRunLabel}`
+                heroChip.textContent = t('hero.scheduledBadge', { label: sched.nextRunLabel })
             }
         }
 
@@ -440,11 +475,27 @@
         if (textEl && dotEl && sched) {
             if (sched.enabled) {
                 dotEl.className = `status-dot ${sched.catchUpPending ? 'dot-warn' : 'dot-ok'}`
-                textEl.textContent = `Próxima coleta automática: ${sched.nextRunLabel}`
+                textEl.textContent = t('scheduler.nextAuto', { label: sched.nextRunLabel })
             } else {
                 dotEl.className = 'status-dot dot-muted'
-                textEl.textContent = 'Agendador desativado'
+                textEl.textContent = t('scheduler.disabled')
             }
+        }
+    }
+
+    function renderSseBadge() {
+        const dot = $('sse-dot')
+        const lbl = $('sse-label')
+        if (!dot || !lbl) return
+        if (state.sseStatus === 'live') {
+            dot.className = 'status-dot dot-ok'
+            lbl.textContent = t('header.live')
+        } else if (state.sseStatus === 'reconnecting') {
+            dot.className = 'status-dot dot-warn'
+            lbl.textContent = t('header.reconnecting')
+        } else {
+            dot.className = 'status-dot dot-muted'
+            lbl.textContent = t('header.connecting')
         }
     }
 
@@ -463,7 +514,7 @@
         }`
 
         $('btn-start-all').disabled = !isIdle || state.accounts.length === 0
-        $('btn-start-label').textContent = isActive ? 'Coletando...' : 'Iniciar coleta'
+        $('btn-start-label').textContent = isActive ? t('hero.collecting') : t('hero.startAll')
         $('btn-stop').classList.toggle('hidden', !isActive)
         $('btn-stop').disabled = !isActive
         $('btn-restart').disabled = Boolean(st?.shuttingDown) || procState === 'stopping' || state.accounts.length === 0
@@ -474,7 +525,7 @@
             const showRetry = isIdle && pendingIndexes.length > 0 && state.accounts.length > 0
             retryBtn.classList.toggle('hidden', !showRetry)
             retryBtn.disabled = !showRetry
-            $('btn-retry-pending-label').textContent = `Reexecutar pendentes (${pendingIndexes.length})`
+            $('btn-retry-pending-label').textContent = t('hero.retryPending', { count: pendingIndexes.length })
         }
 
         const canEditAccounts = isIdle && state.accountsWritable
@@ -486,18 +537,20 @@
 
         // Hero Chips
         const activeSessions = state.sessions.filter(s => s.hasStorageState).length
-        $('hero-chip-accounts').textContent = `${state.accounts.length} ${
-            state.accounts.length === 1 ? 'conta' : 'contas'
-        }`
+        $('hero-chip-accounts').textContent =
+            state.accounts.length === 1
+                ? t('hero.accountOne', { count: state.accounts.length })
+                : t('hero.accountMany', { count: state.accounts.length })
         const modeText = state.config
-            ? `Modo ${state.config.rewardsMode === 'api' ? 'API' : 'Browser'} · ${
-                  state.config.headless ? 'Oculto' : 'Janela visível'
+            ? `${state.config.rewardsMode === 'api' ? t('hero.modeApi') : t('hero.modeBrowser')} · ${
+                  state.config.headless ? t('hero.headlessOn') : t('hero.headlessOff')
               }`
-            : 'Modo Browser'
+            : t('hero.modeBrowser')
         $('hero-chip-mode').textContent = modeText
-        $('hero-chip-sessions').textContent = `${activeSessions} ${
-            activeSessions === 1 ? 'sessão salva' : 'sessões salvas'
-        }`
+        $('hero-chip-sessions').textContent =
+            activeSessions === 1
+                ? t('hero.sessionsSavedOne', { count: activeSessions })
+                : t('hero.sessionsSavedMany', { count: activeSessions })
 
         // Combined balance & gain
         const liveByEmail = new Map((state.points?.accounts || []).map(a => [a.email.toLowerCase(), a]))
@@ -514,37 +567,38 @@
         const collected = state.points?.collected ?? st?.run?.collected ?? state.history?.[0]?.collected ?? 0
 
         if (hasBalance) {
-            $('hero-metric-label').textContent = 'Saldo combinado'
+            $('hero-metric-label').textContent = t('hero.combinedBalance')
             $('hero-balance').textContent = formatNumber(totalBalance)
-            $('hero-gain').textContent = `+${formatNumber(collected)} pts ${isActive ? 'agora' : 'na última execução'}`
+            $('hero-gain').textContent = isActive
+                ? t('hero.ptsNow', { points: formatNumber(collected) })
+                : t('hero.ptsLastRun', { points: formatNumber(collected) })
         } else {
-            $('hero-metric-label').textContent = isActive ? 'Pontos coletados agora' : 'Última coleta'
+            $('hero-metric-label').textContent = isActive ? t('hero.pointsCollectedNow') : t('hero.lastCollection')
             $('hero-balance').textContent = `+${formatNumber(collected)}`
             $('hero-gain').textContent = state.accounts.length
-                ? `${activeSessions}/${state.accounts.length * 2} sessões prontas`
-                : 'Adicione sua primeira conta'
+                ? t('hero.sessionsReady', { active: activeSessions, total: state.accounts.length * 2 })
+                : t('hero.addFirstAccount')
         }
 
         // Dynamic Hero Description
         const run = st?.run
         if (isActive && run) {
             if (run.pendingDelay) {
-                $('hero-description').textContent = `Aguardando ${run.pendingDelay.seconds}s antes de iniciar ${
-                    run.pendingDelay.nextEmail || 'a próxima conta'
-                }...`
+                $('hero-description').textContent = t('hero.descPendingDelay', {
+                    seconds: run.pendingDelay.seconds,
+                    nextEmail: run.pendingDelay.nextEmail || t('hero.descNextAccount')
+                })
             } else {
-                const op = run.operation === 'session-regeneration' ? 'Regenerando sessões' : 'Coletando Rewards'
-                const who = run.live?.currentAccount ? ` em ${run.live.currentAccount}` : ''
+                const op = run.operation === 'session-regeneration' ? t('hero.opRegen') : t('hero.opRewards')
+                const who = run.live?.currentAccount ? t('hero.whoIn', { email: run.live.currentAccount }) : ''
                 const seen = run.accountsSeen ?? 0
                 const total = run.accountsTotal ?? state.accounts.length
-                $('hero-description').textContent = `${op}${who} · Progresso de contas: ${seen}/${total}.`
+                $('hero-description').textContent = t('hero.descCollecting', { op, who, seen, total })
             }
         } else if (!state.accounts.length) {
-            $('hero-description').textContent =
-                'Nenhuma conta configurada ainda. Clique em "+ Adicionar conta" para começar direto por aqui.'
+            $('hero-description').textContent = t('hero.descNoAccounts')
         } else {
-            $('hero-description').textContent =
-                'Daily Set, Check-In do Bing App, Read to Earn e buscas prontos. Inicie todas as contas ou abra o navegador já logado para resgatar prêmios.'
+            $('hero-description').textContent = t('hero.descDefault')
         }
 
         // Dual Optical Activity Rings
@@ -567,10 +621,15 @@
         $('ring-outer').style.strokeDashoffset = String((OUTER_RING_CIRCUMFERENCE * (1 - outerRatio)).toFixed(1))
         $('ring-inner').style.strokeDashoffset = String((INNER_RING_CIRCUMFERENCE * (1 - sessionRatio)).toFixed(1))
         $('ring-value').textContent = `${outerPct}%`
-        $('ring-caption').textContent = totalTasks > 0 ? 'Tarefas' : 'Sessões'
+        $('ring-caption').textContent = totalTasks > 0 ? t('hero.ringTasks') : t('hero.ringSessions')
         $('legend-outer-label').textContent =
-            totalTasks > 0 ? `Tarefas (${completedTasks}/${totalTasks})` : `Prontidão (${outerPct}%)`
-        $('legend-inner-label').textContent = `Sessões (${activeSessions}/${state.accounts.length * 2})`
+            totalTasks > 0
+                ? t('hero.legendTasks', { done: completedTasks, total: totalTasks })
+                : t('hero.legendReadiness', { pct: outerPct })
+        $('legend-inner-label').textContent = t('hero.legendSessions', {
+            active: activeSessions,
+            total: state.accounts.length * 2
+        })
 
         renderHeroGoal(liveByEmail)
         renderScheduleBanner()
@@ -588,16 +647,16 @@
         }`
 
         if (isActive && run) {
-            const who = run.live?.currentAccount || 'em andamento'
+            const who = run.live?.currentAccount || t('dock.inProgress')
             $('dock-title').textContent =
-                run.operation === 'session-regeneration' ? `Agora · Regenerando sessões (${who})` : `Agora · ${who}`
+                run.operation === 'session-regeneration' ? t('dock.regenNow', { who }) : t('dock.runningNow', { who })
             const gained = run.collected ?? run.live?.gained ?? 0
             $('dock-meta').textContent = `+${formatNumber(gained)} pts`
             $('dock-meta').classList.remove('hidden')
         } else {
             $('dock-title').textContent = run?.finished
-                ? `Última execução · ${translateOutcome(run.status)}`
-                : 'Pronto · Painel conectado ao vivo'
+                ? t('dock.lastRunTitle', { status: translateOutcome(run.status) })
+                : t('dock.idleTitle')
             $('dock-meta').classList.add('hidden')
         }
 
@@ -606,16 +665,16 @@
             const tag = [latest.platform, latest.title].filter(Boolean).join(':')
             $('dock-log').textContent = `${tag ? `[${tag}] ` : ''}${latest.message ?? latest.raw ?? ''}`
         } else {
-            $('dock-log').textContent = 'Nenhum evento recente — clique em Iniciar coleta para começar.'
+            $('dock-log').textContent = t('dock.noEvents')
         }
 
         const actionBtn = $('btn-dock-action')
         if (isActive) {
-            actionBtn.textContent = 'Parar'
+            actionBtn.textContent = t('dock.stop')
             actionBtn.className = 'btn-danger-glass btn-sm'
             actionBtn.disabled = false
         } else {
-            actionBtn.textContent = 'Iniciar'
+            actionBtn.textContent = t('dock.start')
             actionBtn.className = 'btn-solid btn-sm'
             actionBtn.disabled = procState !== 'idle' || state.accounts.length === 0
         }
@@ -670,17 +729,19 @@
                     ? `${formatNumber(acc.pointsProgress)}/${formatNumber(acc.pointsProgress + acc.pointsRemaining)}`
                     : null
             const metaParts = [
-                acc.geoLocale && acc.geoLocale !== 'auto' ? acc.geoLocale : 'Auto',
+                acc.geoLocale && acc.geoLocale !== 'auto' ? acc.geoLocale : t('accounts.autoRegion'),
                 acc.langCode || 'pt-BR',
-                acc.level ? `Nível ${acc.level}${levelGoal ? ` (${levelGoal})` : ''}` : null,
-                acc.proxy ? 'Proxy' : null
+                acc.level ? `${t('accounts.level', { level: acc.level })}${levelGoal ? ` (${levelGoal})` : ''}` : null,
+                acc.proxy ? t('accounts.proxyTag') : null
             ].filter(Boolean)
             info.appendChild(el('div', 'poster-meta', metaParts.join(' · ')))
             idCluster.appendChild(info)
             head.appendChild(idCluster)
 
             const accStatus =
-                live?.status || (acc.lastSuccess === true ? 'completed' : acc.lastSuccess === false ? 'partial' : null)
+                live?.status ||
+                acc.lastStatus ||
+                (acc.lastSuccess === true ? 'completed' : acc.lastSuccess === false ? 'failed' : null)
             head.appendChild(el('span', `status-chip ${statusChipClass(accStatus)}`, translateOutcome(accStatus)))
             body.appendChild(head)
 
@@ -689,7 +750,7 @@
             const healthRow = el('div', 'poster-health-row')
             const healthPill = el('span', `health-pill health-${health.kind}`, health.label)
             healthPill.title = health.reason
-            const detailBtn = el('button', 'poster-detail-link', 'Detalhes')
+            const detailBtn = el('button', 'poster-detail-link', t('accounts.details'))
             detailBtn.type = 'button'
             detailBtn.addEventListener('click', () => openAccountDetailModal(acc.email))
             healthRow.append(healthPill, detailBtn)
@@ -705,7 +766,9 @@
                 el(
                     'div',
                     'poster-gain tabular',
-                    collected !== null ? `+${formatNumber(collected)} pts` : `${acc.runs ?? 0} exec.`
+                    collected !== null
+                        ? `+${formatNumber(collected)} pts`
+                        : t('accounts.runsCount', { count: acc.runs ?? 0 })
                 )
             )
             scoreBlock.appendChild(score)
@@ -719,10 +782,15 @@
                 const goalPct = Math.min(100, Math.round((balance / goal.targetPoints) * 100))
                 const remaining = Math.max(0, goal.targetPoints - balance)
                 const avg = computeAccountDailyAvg(acc.email)
-                const eta = remaining === 0 ? 'Pronta!' : avg ? `~${Math.ceil(remaining / avg)}d` : `${goalPct}%`
+                const eta =
+                    remaining === 0
+                        ? t('accounts.goalReadyShort')
+                        : avg
+                          ? t('accounts.daysShort', { days: Math.ceil(remaining / avg) })
+                          : t('accounts.remainingShort', { points: formatNumber(remaining) })
                 meters.appendChild(
                     buildMeterRow(
-                        `Meta · ${goal.name}`,
+                        t('accounts.goalMeter', { name: goal.name }),
                         `${goalPct}% · ${eta}`,
                         goalPct,
                         remaining === 0 ? '#34d399' : '#38bdf8'
@@ -735,13 +803,15 @@
             const sessPct = (hasDesk ? 50 : 0) + (hasMob ? 50 : 0)
             const sessLabel =
                 hasDesk && hasMob
-                    ? 'Desktop & Mobile'
+                    ? t('accounts.sessBoth')
                     : hasDesk
-                      ? 'Desktop pronto'
+                      ? t('accounts.sessDesktop')
                       : hasMob
-                        ? 'Mobile pronto'
-                        : 'Sem sessão'
-            meters.appendChild(buildMeterRow('Sessões', sessLabel, sessPct, sessPct === 100 ? '#34d399' : '#38bdf8'))
+                        ? t('accounts.sessMobile')
+                        : t('accounts.sessNone')
+            meters.appendChild(
+                buildMeterRow(t('accounts.sessionsLabel'), sessLabel, sessPct, sessPct === 100 ? '#34d399' : '#38bdf8')
+            )
 
             const comp = live?.completion?.counts || acc.lastCompletion?.counts
             const streaks = live?.streaks?.length ? live.streaks : acc.streaks || []
@@ -750,7 +820,7 @@
                 const pct = tot > 0 ? Math.round(((comp.completed || 0) / tot) * 100) : 0
                 meters.appendChild(
                     buildMeterRow(
-                        'Atividades',
+                        t('accounts.activitiesLabel'),
                         `${comp.completed || 0}/${tot}`,
                         pct,
                         comp.incomplete ? '#fbbf24' : '#34d399'
@@ -772,7 +842,7 @@
                 const mobCookies = sess.mobile?.cookieCount ?? 0
                 meters.appendChild(
                     buildMeterRow(
-                        'Cookies salvos',
+                        t('accounts.cookiesLabel'),
                         `${deskCookies + mobCookies}`,
                         Math.min(100, deskCookies + mobCookies > 0 ? 100 : 0),
                         '#a78bfa'
@@ -783,13 +853,35 @@
             scoreBlock.appendChild(meters)
             body.appendChild(scoreBlock)
 
-            const errText = live?.error || acc.lastError
-            if (errText) {
-                const errNode = el('div', 'poster-error')
-                errNode.appendChild(el('span', 'poster-error-text', errText))
-                errNode.title = `${errText} (clique para expandir)`
-                errNode.addEventListener('click', () => errNode.classList.toggle('expanded'))
-                body.appendChild(errNode)
+            const notices = health.notices
+            if (notices?.items?.length) {
+                const topSeverity = notices.hasCriticalError ? 'error' : notices.hasWarning ? 'warn' : 'info'
+                const noticeBox = el('div', `poster-notices severity-${topSeverity}`)
+                noticeBox.setAttribute('role', 'button')
+                noticeBox.tabIndex = 0
+                noticeBox.title = notices.items.map(item => item.title).join(' · ')
+
+                const visibleItems = notices.items.slice(0, 2)
+                for (const item of visibleItems) {
+                    const line = el('div', 'notice-line')
+                    line.appendChild(el('span', `notice-dot notice-dot-${item.severity}`))
+                    line.appendChild(el('span', '', item.title))
+                    noticeBox.appendChild(line)
+                }
+                if (notices.items.length > 2) {
+                    noticeBox.appendChild(
+                        el('div', 'notice-more', t('accounts.moreNotices', { count: notices.items.length - 2 }))
+                    )
+                }
+                const openDetails = () => openAccountDetailModal(acc.email)
+                noticeBox.addEventListener('click', openDetails)
+                noticeBox.addEventListener('keydown', event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        openDetails()
+                    }
+                })
+                body.appendChild(noticeBox)
             }
 
             // Actions (clean 2-row grid: primary Run/Redeem + secondary Login/Edit/Remove)
@@ -797,29 +889,29 @@
             const primaryRow = el('div', 'poster-actions-primary')
             const secondaryRow = el('div', 'poster-actions-secondary')
 
-            const btnRun = el('button', 'btn-solid', 'Rodar')
+            const btnRun = el('button', 'btn-solid', t('accounts.run'))
             btnRun.type = 'button'
             btnRun.disabled = !isIdle
             btnRun.addEventListener('click', () => startRun({ accountIndex: acc.index }))
 
-            const btnOpen = el('button', 'btn-glass', 'Resgatar')
+            const btnOpen = el('button', 'btn-glass', t('accounts.redeem'))
             btnOpen.type = 'button'
             btnOpen.disabled = !hasDesk && !hasMob
-            btnOpen.title = 'Abre o navegador já logado nesta conta'
+            btnOpen.title = t('accounts.redeemTitle')
             btnOpen.addEventListener('click', () => openSavedSession(acc.email, hasDesk ? 'desktop' : 'mobile'))
 
-            const btnManual = el('button', 'btn-glass', 'Login')
+            const btnManual = el('button', 'btn-glass', t('accounts.login'))
             btnManual.type = 'button'
             btnManual.disabled = !isIdle
-            btnManual.title = 'Abre login manual (Desktop e Mobile)'
+            btnManual.title = t('accounts.loginTitle')
             btnManual.addEventListener('click', () => startManualLogin(acc.email, 'both'))
 
-            const btnEdit = el('button', 'btn-glass', 'Editar')
+            const btnEdit = el('button', 'btn-glass', t('accounts.edit'))
             btnEdit.type = 'button'
             btnEdit.disabled = !canEditAccounts
             btnEdit.addEventListener('click', () => openAccountModal(acc))
 
-            const btnRemove = el('button', 'btn-danger-glass', 'Remover')
+            const btnRemove = el('button', 'btn-danger-glass', t('accounts.remove'))
             btnRemove.type = 'button'
             btnRemove.disabled = !canEditAccounts
             btnRemove.addEventListener('click', () => openDeleteAccountModal(acc))
@@ -834,24 +926,20 @@
             grid.appendChild(wrap)
         })
 
-        // Final "+ Adicionar nova conta" 3D Poster Card
+        // Final "+ Add account" 3D Poster Card
         const addWrap = el('div', 'poster-wrap')
         const addCard = el('article', 'poster-card poster-add')
         addCard.setAttribute('role', 'button')
         addCard.tabIndex = 0
         addCard.appendChild(el('div', 'poster-glare'))
         const addOrb = el('div', 'poster-add-orb', '+')
-        const addTitle = el('div', 'poster-email', 'Adicionar nova conta')
-        const addSub = el(
-            'div',
-            'poster-meta',
-            'Salva no .env automaticamente com suporte a senha, TOTP, proxy ou login manual.'
-        )
+        const addTitle = el('div', 'poster-email', t('accounts.addCardTitle'))
+        const addSub = el('div', 'poster-meta', t('accounts.addCardSub'))
         addSub.style.maxWidth = '230px'
         addCard.append(addOrb, addTitle, addSub)
         const triggerAdd = () => {
             if (!canEditAccounts) {
-                toast('Pare a execução atual ou habilite escrita de config para adicionar contas.', 'err')
+                toast(t('toasts.stopToEditAccounts'), 'err')
                 return
             }
             openAccountModal(null)
@@ -877,7 +965,7 @@
         for (const s of state.sessions) emails.add(s.email)
 
         if (!emails.size) {
-            root.appendChild(el('div', 'glass-empty', 'Nenhuma conta ou sessão encontrada.'))
+            root.appendChild(el('div', 'glass-empty', t('sessions.empty')))
             return
         }
 
@@ -896,10 +984,10 @@
             const head = el('div', 'poster-head')
             const titleBox = el('div')
             titleBox.appendChild(el('div', 'poster-email', acc ? `#${acc.index} · ${email}` : email))
-            titleBox.appendChild(el('div', 'poster-meta', acc ? 'Configurada no .env' : 'Apenas em sessions.db'))
+            titleBox.appendChild(el('div', 'poster-meta', acc ? t('sessions.configuredInEnv') : t('sessions.onlyInDb')))
             head.appendChild(titleBox)
 
-            const btnDelete = el('button', 'btn-danger-glass btn-sm', 'Apagar sessões')
+            const btnDelete = el('button', 'btn-danger-glass btn-sm', t('sessions.deleteSessions'))
             btnDelete.type = 'button'
             btnDelete.disabled = !isIdle || (!rows.desktop && !rows.mobile)
             btnDelete.addEventListener('click', () => deleteAccountSessions(email))
@@ -910,25 +998,27 @@
                 const row = rows[platform]
                 const tile = el('div', 'session-tile')
                 const info = el('div')
-                info.appendChild(el('div', 'session-platform', platform === 'desktop' ? 'Desktop' : 'Mobile'))
+                info.appendChild(
+                    el('div', 'session-platform', platform === 'desktop' ? t('sessions.desktop') : t('sessions.mobile'))
+                )
                 info.appendChild(
                     el(
                         'div',
                         'session-meta',
                         row?.hasStorageState
-                            ? `${row.cookieCount ?? '?'} cookies · atualizado ${formatDate(row.updatedAt)}`
-                            : 'Nenhuma sessão salva'
+                            ? `${t('sessions.cookiesCount', { count: row.cookieCount ?? '?' })} · ${t('sessions.saved', { date: formatDate(row.updatedAt) })}`
+                            : t('sessions.notSaved')
                     )
                 )
                 tile.appendChild(info)
 
                 const btns = el('div', 'toolbar-actions')
-                const btnOpen = el('button', 'btn-solid btn-sm', 'Abrir')
+                const btnOpen = el('button', 'btn-solid btn-sm', t('sessions.openBrowser'))
                 btnOpen.type = 'button'
                 btnOpen.disabled = !row?.hasStorageState
                 btnOpen.addEventListener('click', () => openSavedSession(email, platform))
 
-                const btnManual = el('button', 'btn-glass btn-sm', 'Login manual')
+                const btnManual = el('button', 'btn-glass btn-sm', t('sessions.manualLogin'))
                 btnManual.type = 'button'
                 btnManual.disabled = !isIdle || !acc
                 btnManual.addEventListener('click', () => startManualLogin(email, platform))
@@ -940,12 +1030,16 @@
 
             if (acc) {
                 const footer = el('div', 'session-footer')
-                const btnManualBoth = el('button', 'btn-glass btn-sm', 'Login manual (Desktop + Mobile)')
+                const btnManualBoth = el(
+                    'button',
+                    'btn-glass btn-sm',
+                    `${t('sessions.manualLogin')} (${t('sessions.desktop')} + ${t('sessions.mobile')})`
+                )
                 btnManualBoth.type = 'button'
                 btnManualBoth.disabled = !isIdle
                 btnManualBoth.addEventListener('click', () => startManualLogin(email, 'both'))
 
-                const btnRegen = el('button', 'btn-glass btn-sm', 'Regenerar auto')
+                const btnRegen = el('button', 'btn-glass btn-sm', t('sessions.regenerate'))
                 btnRegen.type = 'button'
                 btnRegen.disabled = !isIdle
                 btnRegen.addEventListener('click', () => regenerateSessions({ accountIndex: acc.index }))
@@ -1082,7 +1176,7 @@
             const isRedacted = rawValue === '***REDACTED***'
             input.dataset.redacted = isRedacted ? '1' : '0'
             input.value = isRedacted ? '' : rawValue || ''
-            input.placeholder = isRedacted ? 'Configurado (deixe em branco para manter)' : defaultPlaceholder
+            input.placeholder = isRedacted ? t('settings.secretKeptPlaceholder') : defaultPlaceholder
         }
         $('cfg-wh-discord-enabled').checked = Boolean(wh.discord?.enabled)
         setSecretInput('cfg-wh-discord-url', wh.discord?.url, 'https://discord.com/api/webhooks/...')
@@ -1210,7 +1304,7 @@
         select.replaceChildren()
         const optAll = document.createElement('option')
         optAll.value = 'all'
-        optAll.textContent = 'Todas as contas'
+        optAll.textContent = t('history.allAccounts')
         select.appendChild(optAll)
         for (const email of emails) {
             const opt = document.createElement('option')
@@ -1238,7 +1332,7 @@
         const best = series.reduce((top, d) => (d.points > (top?.points ?? -1) ? d : top), null)
 
         $('kpi-period-total').textContent = `+${formatNumber(total)} pts`
-        $('kpi-period-avg').textContent = `${formatNumber(avg)} pts/dia`
+        $('kpi-period-avg').textContent = t('detail.ptsPerDay', { points: formatNumber(avg) })
         $('kpi-period-best').textContent =
             best && best.points > 0 ? `+${formatNumber(best.points)} (${best.shortLabel})` : '—'
 
@@ -1380,30 +1474,30 @@
         $('detail-account-health').textContent = health.label
         $('detail-account-email').textContent = acc.email
         const meta = [
-            acc.geoLocale && acc.geoLocale !== 'auto' ? acc.geoLocale : 'Região Auto',
+            acc.geoLocale && acc.geoLocale !== 'auto' ? acc.geoLocale : t('accounts.autoRegionLong'),
             acc.langCode || 'pt-BR',
-            acc.level ? `Nível ${acc.level}` : null,
-            acc.lastRunAt ? `Última coleta: ${formatDate(acc.lastRunAt)}` : 'Ainda não executada'
+            acc.level ? t('accounts.level', { level: acc.level }) : null,
+            acc.lastRunAt ? t('detail.lastRunAt', { date: formatDate(acc.lastRunAt) }) : t('detail.neverRun')
         ].filter(Boolean)
         $('detail-account-sub').textContent = meta.join(' · ')
 
         $('detail-balance').textContent = balance !== null ? `${formatNumber(balance)} pts` : '—'
         $('detail-collected').textContent = collected !== null ? `+${formatNumber(collected)} pts` : '—'
-        $('detail-avg').textContent = avg !== null ? `${formatNumber(avg)} pts/dia` : '—'
+        $('detail-avg').textContent = avg !== null ? t('detail.ptsPerDay', { points: formatNumber(avg) }) : '—'
 
         // Goal box
         const goalBox = $('detail-goal-box')
         goalBox.replaceChildren()
-        goalBox.appendChild(el('h3', '', `Meta de Resgate · ${goal.name}`))
+        goalBox.appendChild(el('h3', '', t('detail.goalSection', { name: goal.name })))
         if (balance !== null) {
             const pct = Math.min(100, Math.round((balance / goal.targetPoints) * 100))
             const rem = Math.max(0, goal.targetPoints - balance)
             const etaText =
                 rem === 0
-                    ? 'Meta atingida! Pronta para resgatar'
+                    ? t('detail.goalReached')
                     : avg
-                      ? `Faltam ${formatNumber(rem)} pts (~${Math.ceil(rem / avg)} dias)`
-                      : `Faltam ${formatNumber(rem)} pts`
+                      ? t('detail.goalMissingWithEta', { points: formatNumber(rem), days: Math.ceil(rem / avg) })
+                      : t('detail.goalMissing', { points: formatNumber(rem) })
             goalBox.appendChild(
                 buildMeterRow(
                     `${formatNumber(balance)} / ${formatNumber(goal.targetPoints)} pts`,
@@ -1413,13 +1507,13 @@
                 )
             )
         } else {
-            goalBox.appendChild(el('div', 'poster-meta', 'Execute uma coleta para carregar o saldo desta conta.'))
+            goalBox.appendChild(el('div', 'poster-meta', t('detail.goalNoBalance')))
         }
 
         // Breakdown by source
         const sourcesBox = $('detail-sources-box')
         sourcesBox.replaceChildren()
-        sourcesBox.appendChild(el('h3', '', 'Pontos por fonte (última coleta)'))
+        sourcesBox.appendChild(el('h3', '', t('detail.sourcesSection')))
         const bySource = live?.bySource || acc.lastPointsBySource
         const entries = bySource
             ? Object.entries(bySource).filter(([, value]) => typeof value === 'number' && value > 0)
@@ -1431,10 +1525,9 @@
             entries
                 .sort((a, b) => b[1] - a[1])
                 .forEach(([key, val], idx) => {
-                    const label = SOURCE_LABELS[key] || key
                     list.appendChild(
                         buildMeterRow(
-                            label,
+                            sourceLabel(key),
                             `+${formatNumber(val)} pts`,
                             Math.round((val / maxSource) * 100),
                             colors[idx % colors.length]
@@ -1443,9 +1536,7 @@
                 })
             sourcesBox.appendChild(list)
         } else {
-            sourcesBox.appendChild(
-                el('div', 'poster-meta', 'Sem detalhamento por fonte registrado na última execução.')
-            )
+            sourcesBox.appendChild(el('div', 'poster-meta', t('detail.sourcesEmpty')))
         }
 
         // Streaks
@@ -1454,7 +1545,7 @@
         streaksBox.replaceChildren()
         if (streaks.length) {
             streaksBox.classList.remove('hidden')
-            streaksBox.appendChild(el('h3', '', 'Streaks ativas'))
+            streaksBox.appendChild(el('h3', '', t('detail.streaksSection')))
             const list = el('div', 'detail-streak-list')
             for (const s of streaks) {
                 const label = `${s.label || s.partner || 'Streak'}: ${s.completedDays ?? 0}/${s.totalDays ?? '?'}${s.completedToday ? ' ✓' : ''}`
@@ -1465,14 +1556,31 @@
             streaksBox.classList.add('hidden')
         }
 
-        // Error box
-        const errBox = $('detail-error-box')
-        const errText = live?.error || acc.lastError
-        if (errText) {
-            errBox.textContent = `Último erro: ${errText}`
-            errBox.classList.remove('hidden')
-        } else {
-            errBox.classList.add('hidden')
+        // Humanized Notices & Raw Diagnostic Drawer
+        const noticesBox = $('detail-notices-box')
+        if (noticesBox) {
+            noticesBox.replaceChildren()
+            const notices = health.notices
+            if (notices?.items?.length) {
+                noticesBox.classList.remove('hidden')
+                noticesBox.appendChild(el('h3', '', t('detail.noticesSection')))
+                const list = el('div', 'detail-notice-list')
+                for (const item of notices.items) {
+                    const card = el('div', `detail-notice-item severity-${item.severity}`)
+                    card.appendChild(el('div', 'detail-notice-title', item.title))
+                    card.appendChild(el('div', 'detail-notice-desc', item.detail))
+                    list.appendChild(card)
+                }
+                noticesBox.appendChild(list)
+                if (notices.rawText) {
+                    const drawer = el('details', 'detail-raw-drawer')
+                    drawer.appendChild(el('summary', '', t('notices.technicalDetails')))
+                    drawer.appendChild(el('pre', '', notices.rawText))
+                    noticesBox.appendChild(drawer)
+                }
+            } else {
+                noticesBox.classList.add('hidden')
+            }
         }
 
         const isIdle = (state.status?.state || 'idle') === 'idle'
@@ -1493,12 +1601,12 @@
         const root = $('history-list')
         root.replaceChildren()
         if (!state.history.length) {
-            root.appendChild(el('div', 'glass-empty', 'Nenhuma execução concluída registrada ainda.'))
+            root.appendChild(el('div', 'glass-empty', t('history.empty')))
         } else {
             for (const run of state.history) {
                 const card = el('article', 'history-card')
                 const head = el('div', 'history-head')
-                const op = run.operation === 'session-regeneration' ? 'Regeneração de sessões' : 'Execução Rewards'
+                const op = run.operation === 'session-regeneration' ? t('history.opSessions') : t('history.opRewards')
                 head.appendChild(el('strong', '', `${op} · ${formatDate(run.startedAt)}`))
 
                 const right = el('div', 'toolbar-actions')
@@ -1518,7 +1626,9 @@
                         row.appendChild(el('span', '', acc.email))
                         const details = [
                             typeof acc.collected === 'number' ? `+${formatNumber(acc.collected)} pts` : null,
-                            typeof acc.currentBalance === 'number' ? `saldo ${formatNumber(acc.currentBalance)}` : null,
+                            typeof acc.currentBalance === 'number'
+                                ? t('history.balanceShort', { balance: formatNumber(acc.currentBalance) })
+                                : null,
                             acc.durationSeconds ? `${Math.round(acc.durationSeconds)}s` : null,
                             translateOutcome(acc.status)
                         ]
@@ -1536,7 +1646,7 @@
         const diagRoot = $('diagnostics-list')
         diagRoot.replaceChildren()
         if (!state.diagnostics.length) {
-            diagRoot.appendChild(el('div', 'glass-empty', 'Nenhuma captura de diagnóstico encontrada.'))
+            diagRoot.appendChild(el('div', 'glass-empty', t('history.diagEmpty')))
         } else {
             for (const entry of state.diagnostics) {
                 const card = el('article', 'diag-card')
@@ -1557,9 +1667,9 @@
                     a.textContent = label
                     links.appendChild(a)
                 }
-                if (entry.hasScreenshot) addLink('screenshot.png', 'Ver screenshot')
-                if (entry.hasError) addLink('error.txt', 'Ver error.txt')
-                if (entry.hasHtml) addLink('dump.html', 'Baixar dump.html')
+                if (entry.hasScreenshot) addLink('screenshot.png', t('history.viewScreenshot'))
+                if (entry.hasError) addLink('error.txt', t('history.viewError'))
+                if (entry.hasHtml) addLink('dump.html', t('history.downloadHtml'))
                 card.appendChild(links)
                 diagRoot.appendChild(card)
             }
@@ -1580,7 +1690,7 @@
 
             state.authRequired = Boolean(healthRes.data?.authRequired)
             $('btn-token-modal').classList.toggle('hidden', !state.authRequired || Boolean(desktop))
-            $('version-badge').textContent = `v${healthRes.data?.version || '5.1'}`
+            $('version-badge').textContent = `v${healthRes.data?.version || '5.2'}`
             $('uptime-label').textContent = formatUptime(healthRes.data?.uptimeSec)
 
             state.status = statusRes.data
@@ -1596,9 +1706,12 @@
             renderSessions()
             renderAnalytics()
             renderHistory()
+            if (state.detailAccountEmail) {
+                openAccountDetailModal(state.detailAccountEmail)
+            }
         } catch (err) {
-            if (!/Token da API/.test(err.message)) {
-                toast(`Erro ao atualizar dados: ${err.message}`, 'err')
+            if (!err?.isAuthError) {
+                toast(t('toasts.refreshError', { message: err.message }), 'err')
             }
         }
     }
@@ -1612,8 +1725,8 @@
             populateConfigForm()
             renderHeroAndStatus()
         } catch (err) {
-            if (!/Token da API/.test(err.message)) {
-                toast(`Não foi possível carregar config.json: ${err.message}`, 'err')
+            if (!err?.isAuthError) {
+                toast(t('toasts.configLoadError', { message: err.message }), 'err')
             }
         }
     }
@@ -1634,8 +1747,8 @@
         state.eventSource = es
 
         es.addEventListener('open', () => {
-            $('sse-dot').className = 'status-dot dot-ok'
-            $('sse-label').textContent = 'Ao vivo'
+            state.sseStatus = 'live'
+            renderSseBadge()
         })
 
         es.addEventListener('hello', event => {
@@ -1678,8 +1791,8 @@
         })
 
         es.onerror = () => {
-            $('sse-dot').className = 'status-dot dot-warn'
-            $('sse-label').textContent = 'Reconectando'
+            state.sseStatus = 'reconnecting'
+            renderSseBadge()
             es.close()
             if (state.eventSource === es) state.eventSource = null
             state.reconnectTimer = setTimeout(connectEvents, 3000)
@@ -1697,7 +1810,9 @@
     async function startRun(body = {}) {
         try {
             await api('/start', { method: 'POST', body })
-            toast(body.accountIndex ? `Coleta iniciada para a conta #${body.accountIndex}.` : 'Coleta iniciada!')
+            toast(
+                body.accountIndex ? t('toasts.runStartedAccount', { index: body.accountIndex }) : t('toasts.runStarted')
+            )
             refreshData()
         } catch (err) {
             toast(err.message, 'err')
@@ -1707,7 +1822,7 @@
     async function restartRun() {
         try {
             await api('/restart', { method: 'POST', body: {} })
-            toast('Execução reiniciada.')
+            toast(t('toasts.runRestarted'))
             refreshData()
         } catch (err) {
             toast(err.message, 'err')
@@ -1717,7 +1832,7 @@
     async function stopRun() {
         try {
             await api('/stop', { method: 'POST', body: { force: false } })
-            toast('Sinal de parada enviado.')
+            toast(t('toasts.runStopped'))
             refreshData()
         } catch (err) {
             toast(err.message, 'err')
@@ -1727,7 +1842,7 @@
     async function openSavedSession(email, platform) {
         try {
             await api('/sessions/open', { method: 'POST', body: { email, platform } })
-            toast(`Abrindo navegador (${platform}) para ${email}...`)
+            toast(t('toasts.openingBrowser', { platform, email }))
         } catch (err) {
             toast(err.message, 'err')
         }
@@ -1737,7 +1852,7 @@
         try {
             const fresh = $('session-fresh-toggle').checked
             await api('/sessions/manual-login', { method: 'POST', body: { email, platform, fresh } })
-            toast(`Login manual (${platform}) aberto para ${email}.`)
+            toast(t('toasts.manualLoginOpened', { platform, email }))
         } catch (err) {
             toast(err.message, 'err')
         }
@@ -1747,7 +1862,7 @@
         try {
             const fresh = $('session-fresh-toggle').checked
             await api('/sessions/regenerate', { method: 'POST', body: { platform: 'both', fresh, ...body } })
-            toast('Regeneração de sessões iniciada.')
+            toast(t('toasts.regenStarted'))
             refreshData()
         } catch (err) {
             toast(err.message, 'err')
@@ -1755,10 +1870,10 @@
     }
 
     async function deleteAccountSessions(email) {
-        if (!window.confirm(`Apagar todas as sessões salvas de ${email}?`)) return
+        if (!window.confirm(t('sessions.deleteConfirm', { email }))) return
         try {
             await api(`/sessions/${encodeURIComponent(email)}`, { method: 'DELETE' })
-            toast(`Sessões de ${email} apagadas.`)
+            toast(t('toasts.sessionsDeleted', { email }))
             refreshData()
         } catch (err) {
             toast(err.message, 'err')
@@ -1768,7 +1883,7 @@
     async function killBrowsers() {
         try {
             const { data } = await api('/sessions/kill-browsers', { method: 'POST', body: {} })
-            toast(data?.output || 'Processos Chromium encerrados.')
+            toast(data?.output || t('toasts.browsersKilled'))
         } catch (err) {
             toast(err.message, 'err')
         }
@@ -1784,13 +1899,9 @@
             populateConfigForm()
             renderHeroAndStatus()
             const warnCount = data.warnings?.length || 0
-            toast(
-                warnCount
-                    ? `Ajustes salvos com ${warnCount} aviso(s).`
-                    : 'Ajustes salvos! Aplicam-se na próxima execução.'
-            )
+            toast(warnCount ? t('toasts.configSavedWarnings', { count: warnCount }) : t('toasts.configSaved'))
         } catch (err) {
-            toast(`Erro ao salvar: ${err.message}`, 'err')
+            toast(t('toasts.configSaveError', { message: err.message }), 'err')
         }
     }
 
@@ -1799,9 +1910,7 @@
             const headers = state.configRevision ? { 'If-Match': state.configRevision } : {}
             const { data } = await api('/config/sync', { method: 'POST', headers, body: {} })
             toast(
-                data.patched
-                    ? `Adicionadas ${data.addedKeys.length} chave(s) padrão ao config.json.`
-                    : 'config.json já está atualizado.'
+                data.patched ? t('toasts.configSynced', { count: data.addedKeys.length }) : t('toasts.configUpToDate')
             )
             await loadConfig()
         } catch (err) {
@@ -1812,41 +1921,29 @@
     function openAccountModal(account = null) {
         state.editingAccountIndex = account ? account.index : null
         const isEdit = Boolean(account)
-        $('account-modal-title').textContent = isEdit ? `Editar conta #${account.index}` : 'Adicionar conta'
-        $('btn-account-submit').textContent = isEdit ? 'Salvar alterações' : 'Adicionar conta'
+        $('account-modal-title').textContent = isEdit
+            ? t('modals.accountEditTitle', { index: account.index })
+            : t('modals.accountAddTitle')
+        $('btn-account-submit').textContent = isEdit ? t('modals.saveChangesBtn') : t('modals.addAccountBtn')
 
         $('acc-email').value = account?.email || ''
         $('acc-password').value = ''
-        $('acc-password').placeholder = isEdit
-            ? account.hasPassword
-                ? 'Deixe vazio para manter a senha atual'
-                : 'Opcional — adicionar senha'
-            : 'Deixe vazio para login sem senha'
-        $('acc-password-hint').textContent = isEdit
-            ? account.hasPassword
-                ? 'Já existe uma senha salva para esta conta.'
-                : 'Nenhuma senha configurada (modo sem senha / Authenticator).'
-            : 'Opcional para contas com Authenticator / login manual.'
+        $('acc-password').placeholder =
+            isEdit && account.hasPassword ? t('modals.passwordKeepPlaceholder') : t('modals.passwordNewPlaceholder')
+        $('acc-password-hint').textContent = ''
         $('acc-clear-password').checked = false
         $('acc-clear-password-wrap').classList.toggle('hidden', !(isEdit && account.hasPassword))
 
         $('acc-totp').value = ''
-        $('acc-totp').placeholder = isEdit
-            ? account.hasTotp
-                ? 'Deixe vazio para manter o segredo atual'
-                : 'Opcional — chave Base32'
-            : 'Chave Base32 do Authenticator'
-        $('acc-totp-hint').textContent = isEdit
-            ? account.hasTotp
-                ? 'Já existe um segredo TOTP salvo para esta conta.'
-                : 'Nenhum segredo TOTP configurado.'
-            : 'Usado para gerar códigos 2FA automaticamente.'
+        $('acc-totp').placeholder =
+            isEdit && account.hasTotp ? t('modals.passwordKeepPlaceholder') : t('modals.totpHint')
+        $('acc-totp-hint').textContent = t('modals.totpHint')
         $('acc-clear-totp').checked = false
         $('acc-clear-totp-wrap').classList.toggle('hidden', !(isEdit && account.hasTotp))
 
         $('acc-recovery').value = account?.recoveryEmail || ''
         $('acc-geo').value = account?.geoLocale || 'auto'
-        $('acc-lang').value = account?.langCode || 'pt-BR'
+        $('acc-lang').value = account?.langCode || (i18n ? i18n.getLocale() : 'pt-BR')
         $('acc-fp-desktop').checked = account?.saveFingerprint?.desktop ?? true
         $('acc-fp-mobile').checked = account?.saveFingerprint?.mobile ?? true
 
@@ -1855,7 +1952,9 @@
         $('acc-proxy-port').value = proxy?.port ? String(proxy.port) : ''
         $('acc-proxy-user').value = proxy?.username || ''
         $('acc-proxy-pass').value = ''
-        $('acc-proxy-pass').placeholder = proxy?.hasCredentials ? 'Deixe vazio para manter' : 'Opcional'
+        $('acc-proxy-pass').placeholder = proxy?.hasCredentials
+            ? t('modals.passwordKeepPlaceholder')
+            : t('modals.proxyPassPlaceholder')
         $('acc-clear-proxy-pass').checked = false
         $('acc-clear-proxy-pass-wrap').classList.toggle('hidden', !(isEdit && proxy?.hasCredentials))
         $('acc-proxy-http').checked = Boolean(proxy?.proxyHttp)
@@ -1906,12 +2005,10 @@
                     method: 'PATCH',
                     body: payload
                 })
-                toast(`Conta #${data.account.index} (${data.account.email}) atualizada!`)
+                toast(t('toasts.accountUpdated', { index: data.account.index }))
             } else {
                 const { data } = await api('/accounts', { method: 'POST', body: payload })
-                toast(
-                    `Conta #${data.account.index} (${data.account.email}) adicionada! Use "Login" ou "Rodar" no cartão.`
-                )
+                toast(t('toasts.accountAdded', { index: data.account.index }))
             }
             closeAccountModal()
             await refreshData()
@@ -1924,8 +2021,10 @@
 
     function openDeleteAccountModal(account) {
         state.deletingAccount = account
-        $('delete-account-text').textContent =
-            `Deseja remover a conta #${account.index} (${account.email}) do arquivo .env?`
+        $('delete-account-text').textContent = t('modals.deleteText', {
+            index: account.index,
+            email: account.email
+        })
         $('delete-account-sessions').checked = true
         $('delete-account-modal').classList.remove('hidden')
     }
@@ -1944,7 +2043,7 @@
         try {
             const qs = deleteSessions ? '?deleteSessions=true' : ''
             await api(`/accounts/${account.index}${qs}`, { method: 'DELETE' })
-            toast(`Conta #${account.index} (${account.email}) removida.`)
+            toast(t('toasts.accountRemoved', { index: account.index }))
             closeDeleteAccountModal()
             await refreshData()
         } catch (err) {
@@ -1969,13 +2068,14 @@
             if (!state.config) loadConfig()
             populateGoalForm()
             populateDesktopSettingsForm()
+            syncLanguageControls()
         }
     }
 
     async function retryPendingAccounts() {
         const pending = getPendingAccountIndexes()
         if (!pending.length) {
-            toast('Todas as contas estão concluídas no momento.', 'ok')
+            toast(t('toasts.allComplete'), 'ok')
             return
         }
         if (pending.length === 1) {
@@ -1989,7 +2089,7 @@
                 method: 'POST',
                 body: excludedAccountIndexes.length ? { excludedAccountIndexes } : {}
             })
-            toast(`Reexecutando ${pending.length} conta(s) pendente(s)!`)
+            toast(t('toasts.runRetryingPending', { count: pending.length }))
             refreshData()
         } catch (err) {
             toast(err.message, 'err')
@@ -2000,9 +2100,9 @@
         if (button) button.disabled = true
         try {
             await api('/webhooks/test', { method: 'POST', body: { target } })
-            toast(`Teste enviado para ${target.toUpperCase()} com sucesso!`, 'ok')
+            toast(t('toasts.webhookSent', { target: target.toUpperCase() }), 'ok')
         } catch (err) {
-            toast(`Falha ao testar ${target.toUpperCase()}: ${err.message}`, 'err')
+            toast(t('toasts.webhookFailed', { target: target.toUpperCase(), message: err.message }), 'err')
         } finally {
             if (button) button.disabled = !state.configWritable
         }
@@ -2028,13 +2128,58 @@
                 const res = await desktop.saveDesktopSettings({ goal: state.goal })
                 if (res?.settings) state.desktopSettings = res.settings
             } catch (err) {
-                toast(`Erro ao salvar meta: ${err.message}`, 'err')
+                toast(t('toasts.configSaveError', { message: err.message }), 'err')
                 return
             }
         }
         renderHeroAndStatus()
         renderAccounts()
-        toast(`Meta atualizada: ${state.goal.name} (${formatNumber(state.goal.targetPoints)} pts).`, 'ok')
+        toast(t('toasts.goalUpdated', { name: state.goal.name, points: formatNumber(state.goal.targetPoints) }), 'ok')
+    }
+
+    function syncLanguageControls() {
+        const tbLang = $('tb-lang-btn')
+        if (tbLang) {
+            tbLang.textContent = t('meta.short')
+            tbLang.title = t('titlebar.languageTooltip')
+        }
+        const select = $('lang-select')
+        if (select && i18n) {
+            select.value = i18n.getPreference()
+        }
+    }
+
+    async function applyLanguagePreference(pref, { persist = true, notify = false } = {}) {
+        if (!i18n) return
+        await i18n.setLanguage(pref)
+        syncLanguageControls()
+        if (persist && desktop) {
+            try {
+                const res = await desktop.saveDesktopSettings({ language: pref })
+                if (res?.settings) state.desktopSettings = res.settings
+                if (res?.scheduleState) state.scheduleState = res.scheduleState
+            } catch {
+                // Keep browser preference active even if desktop save fails
+            }
+        }
+        renderSseBadge()
+        renderHeroAndStatus()
+        renderAccounts()
+        renderSessions()
+        renderLogs()
+        renderAnalytics()
+        renderHistory()
+        populateConfigForm()
+        renderDesktopUpdateState(currentUpdateState)
+        if ($('win-max')) {
+            $('win-max').title = state.isMaximized ? t('titlebar.restore') : t('titlebar.maximize')
+        }
+        if (state.detailAccountEmail) {
+            openAccountDetailModal(state.detailAccountEmail)
+        }
+        if (notify) {
+            toast(t('toasts.languageChanged'), 'ok')
+        }
     }
 
     function populateDesktopSettingsForm() {
@@ -2060,6 +2205,7 @@
         if ($('desk-notif-error')) $('desk-notif-error').checked = Boolean(notif.onError)
         if ($('desk-notif-update')) $('desk-notif-update').checked = Boolean(notif.onUpdate)
 
+        syncLanguageControls()
         renderScheduleBanner()
     }
 
@@ -2078,20 +2224,18 @@
             renderHeroAndStatus()
             if (feedbackMessage) toast(feedbackMessage, 'ok')
         } catch (err) {
-            toast(`Falha ao salvar preferência: ${err.message}`, 'err')
+            toast(t('toasts.configSaveError', { message: err.message }), 'err')
         }
     }
 
     function openBackupModal(mode) {
         state.backupMode = mode
         const isExport = mode === 'export'
-        $('backup-modal-title').textContent = isExport ? 'Exportar backup criptografado' : 'Importar backup (.lumina)'
-        $('backup-modal-sub').innerHTML = isExport
-            ? 'Defina uma senha para proteger seu arquivo <code>.lumina</code> com criptografia AES-256-GCM.'
-            : 'Informe a senha usada ao criar o arquivo <code>.lumina</code>. Um backup automático dos dados atuais será criado antes.'
+        $('backup-modal-title').textContent = isExport ? t('modals.backupExportTitle') : t('modals.backupImportTitle')
+        $('backup-modal-sub').textContent = isExport ? t('modals.backupExportSub') : t('modals.backupImportSub')
         $('btn-backup-confirm').textContent = isExport
-            ? 'Escolher destino e exportar'
-            : 'Selecionar arquivo e restaurar'
+            ? t('modals.backupExportConfirm')
+            : t('modals.backupImportConfirm')
         $('backup-password-input').value = ''
         $('backup-modal').classList.remove('hidden')
         $('backup-password-input').focus()
@@ -2108,7 +2252,7 @@
         if (!desktop || !state.backupMode) return
         const password = $('backup-password-input').value
         if (!password || (state.backupMode === 'export' && password.length < 4)) {
-            toast('Use uma senha com pelo menos 4 caracteres.', 'err')
+            toast(t('toasts.backupMinPass'), 'err')
             return
         }
         const mode = state.backupMode
@@ -2119,14 +2263,14 @@
                 mode === 'export' ? await desktop.exportBackup(password) : await desktop.importBackup(password)
             if (result?.canceled) return
             if (!result?.ok) {
-                toast(result?.error || 'Não foi possível concluir a operação de backup.', 'err')
+                toast(result?.error || t('electron.backupInvalidFile'), 'err')
                 return
             }
             closeBackupModal()
             if (mode === 'export') {
-                toast(`Backup criptografado salvo (${result.fileCount} arquivo(s))!`, 'ok')
+                toast(t('toasts.backupExported', { count: result.fileCount }), 'ok')
             } else {
-                toast(`Backup restaurado (${result.restored.length} arquivo(s))! Recarregando dados…`, 'ok')
+                toast(t('toasts.backupRestored', { count: result.restored.length }), 'ok')
                 await handleAfterDataRestore()
             }
         } catch (err) {
@@ -2142,6 +2286,9 @@
             if (settings) {
                 state.desktopSettings = settings
                 if (settings.goal) state.goal = settings.goal
+                if (settings.language) {
+                    await applyLanguagePreference(settings.language, { persist: false, notify: false })
+                }
             }
             if (sched) state.scheduleState = sched
             populateDesktopSettingsForm()
@@ -2175,10 +2322,22 @@
         $('btn-quick-redeem').addEventListener('click', () => {
             const target = firstAvailableSession()
             if (!target) {
-                toast('Nenhuma sessão salva encontrada. Faça login manual primeiro.', 'err')
+                toast(t('toasts.noSessionForRedeem'), 'err')
                 return
             }
             openSavedSession(target.email, target.platform)
+        })
+
+        // Live language switchers (titlebar pill + Settings dropdown)
+        $('lang-select')?.addEventListener('change', event => {
+            void applyLanguagePreference(event.target.value, { persist: true, notify: true })
+        })
+        $('tb-lang-btn')?.addEventListener('click', () => {
+            if (!i18n) return
+            const order = i18n.SUPPORTED || ['pt-BR', 'en', 'es']
+            const idx = order.indexOf(i18n.getLocale())
+            const next = order[(idx + 1) % order.length]
+            void applyLanguagePreference(next, { persist: true, notify: true })
         })
 
         $('btn-dock-console').addEventListener('click', () => selectTab('logs'))
@@ -2256,10 +2415,10 @@
                 const result = await desktop.importFromFolder()
                 if (result?.canceled) return
                 if (!result?.ok) {
-                    toast(result?.error || 'Não foi possível importar da pasta selecionada.', 'err')
+                    toast(result?.error || t('electron.backupFolderEmpty'), 'err')
                     return
                 }
-                toast(`Dados migrados (${result.restored.join(', ')})!`, 'ok')
+                toast(t('toasts.folderImported', { files: result.restored.join(', ') }), 'ok')
                 await handleAfterDataRestore()
             } catch (err) {
                 toast(err.message, 'err')
@@ -2270,31 +2429,28 @@
 
         // Desktop automation & notifications live auto-save
         $('desk-close-tray')?.addEventListener('change', e =>
-            saveDesktopPatch({ closeToTray: e.target.checked }, 'Preferência da bandeja salva.')
+            saveDesktopPatch({ closeToTray: e.target.checked }, t('toasts.prefSaved'))
         )
         $('desk-launch-login')?.addEventListener('change', e =>
-            saveDesktopPatch({ launchAtLogin: e.target.checked }, 'Inicialização com o Windows atualizada.')
+            saveDesktopPatch({ launchAtLogin: e.target.checked }, t('toasts.prefSaved'))
         )
         $('desk-prevent-sleep')?.addEventListener('change', e =>
-            saveDesktopPatch({ preventSleepWhileRunning: e.target.checked }, 'Controle de suspensão atualizado.')
+            saveDesktopPatch({ preventSleepWhileRunning: e.target.checked }, t('toasts.prefSaved'))
         )
         $('desk-sched-enabled')?.addEventListener('change', e =>
             saveDesktopPatch(
                 { schedule: { enabled: e.target.checked } },
-                e.target.checked ? 'Agendador automático ativado!' : 'Agendador automático desativado.'
+                e.target.checked ? t('toasts.schedEnabled') : t('toasts.schedDisabled')
             )
         )
         $('desk-sched-catchup')?.addEventListener('change', e =>
-            saveDesktopPatch({ schedule: { catchUp: e.target.checked } }, 'Catch-up atualizado.')
+            saveDesktopPatch({ schedule: { catchUp: e.target.checked } }, t('toasts.prefSaved'))
         )
         $('desk-sched-time')?.addEventListener('change', e =>
-            saveDesktopPatch({ schedule: { time: e.target.value } }, 'Horário do agendador atualizado.')
+            saveDesktopPatch({ schedule: { time: e.target.value } }, t('toasts.prefSaved'))
         )
         $('desk-sched-jitter')?.addEventListener('change', e =>
-            saveDesktopPatch(
-                { schedule: { jitterMinutes: parseInt(e.target.value, 10) || 0 } },
-                'Variação aleatória atualizada.'
-            )
+            saveDesktopPatch({ schedule: { jitterMinutes: parseInt(e.target.value, 10) || 0 } }, t('toasts.prefSaved'))
         )
         document.querySelectorAll('#desk-sched-days .day-pill').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -2304,14 +2460,14 @@
                 )
                 if (!days.length) {
                     btn.classList.add('active')
-                    toast('Mantenha pelo menos um dia selecionado.', 'err')
+                    toast(t('toasts.minOneDay'), 'err')
                     return
                 }
                 saveDesktopPatch({ schedule: { days } })
             })
         })
         $('desk-notif-silent')?.addEventListener('change', e =>
-            saveDesktopPatch({ notifications: { silentMode: e.target.checked } }, 'Modo silencioso atualizado.')
+            saveDesktopPatch({ notifications: { silentMode: e.target.checked } }, t('toasts.prefSaved'))
         )
         $('desk-notif-complete')?.addEventListener('change', e =>
             saveDesktopPatch({ notifications: { onComplete: e.target.checked } })
@@ -2325,8 +2481,8 @@
         $('btn-test-win-notify')?.addEventListener('click', async () => {
             if (!desktop) return
             const res = await desktop.sendTestNotification()
-            if (res?.ok) toast('Notificação enviada para o Windows!', 'ok')
-            else toast('Notificações do sistema não estão disponíveis neste ambiente.', 'err')
+            if (res?.ok) toast(t('toasts.winNotifySent'), 'ok')
+            else toast(t('toasts.winNotifyUnavailable'), 'err')
         })
 
         document.querySelectorAll('.filter-chip[data-level]').forEach(btn => {
@@ -2393,41 +2549,41 @@
         switch (info.status) {
             case 'checking':
                 btn.classList.add('is-checking')
-                label.textContent = 'Verificando…'
-                btn.title = info.message || 'Verificando atualizações no GitHub…'
+                label.textContent = t('updater.checking')
+                btn.title = info.message || t('updater.checkingMsg')
                 break
             case 'available':
                 btn.classList.add('is-downloading')
-                label.textContent = `v${info.availableVersion || 'nova'} encontrada`
-                btn.title = info.message || 'Nova atualização encontrada.'
+                label.textContent = t('updater.available', { version: info.availableVersion || '' })
+                btn.title = info.message || t('updater.availableMsg', { version: info.availableVersion || '' })
                 break
             case 'downloading':
                 btn.classList.add('is-downloading')
-                label.textContent = `Baixando ${info.percent || 0}%`
-                btn.title = info.message || 'Baixando atualização…'
+                label.textContent = t('updater.downloading', { percent: info.percent || 0 })
+                btn.title = info.message || t('updater.downloadingMsg', { percent: info.percent || 0 })
                 break
             case 'downloaded':
                 btn.classList.add('is-ready')
-                label.textContent = `Instalar v${info.availableVersion || 'nova'}`
-                btn.title = 'Clique para reiniciar e instalar a atualização agora'
+                label.textContent = t('updater.ready', { version: info.availableVersion || '' })
+                btn.title = t('updater.tooltipInstall')
                 break
             case 'not-available':
                 btn.classList.add('is-ok')
-                label.textContent = 'Atualizado'
-                btn.title = info.message || 'Você já está na versão mais recente.'
+                label.textContent = t('updater.ok')
+                btn.title = info.message || t('updater.notAvailableMsg', { version: info.currentVersion || '' })
                 break
             case 'error':
                 btn.classList.add('is-err')
-                label.textContent = 'Atualizações'
-                btn.title = info.message || 'Falha ao verificar atualizações. Clique para tentar novamente.'
+                label.textContent = t('updater.updates')
+                btn.title = info.message || t('updater.noNetworkErr')
                 break
             case 'dev-mode':
-                label.textContent = 'Modo Dev'
-                btn.title = info.message || 'Auto-update ativo na versão instalada.'
+                label.textContent = t('updater.devMode')
+                btn.title = info.message || t('updater.devModeMsg')
                 break
             default:
-                label.textContent = 'Atualizações'
-                btn.title = 'Clique para verificar atualizações no GitHub'
+                label.textContent = t('updater.updates')
+                btn.title = t('updater.tooltipCheck')
                 break
         }
     }
@@ -2446,7 +2602,7 @@
         if (info.installed && !info.installing) {
             modal.classList.add('hidden')
             if (info.status === 'installed') {
-                toast('Chromium instalado e pronto para uso!', 'ok')
+                toast(t('toasts.browserInstalled'), 'ok')
             }
             return
         }
@@ -2455,7 +2611,7 @@
         const progress = Math.max(2, Math.min(100, Number(info.percent || 0)))
         bar.style.width = `${progress}%`
         pct.textContent = `${Math.round(progress)}%`
-        status.textContent = info.message || 'Preparando navegador Chromium…'
+        status.textContent = info.message || t('electron.browserInstalling')
 
         if (Array.isArray(info.logs) && info.logs.length) {
             logBox.classList.remove('hidden')
@@ -2477,10 +2633,11 @@
         $('btn-token-modal')?.classList.add('hidden')
 
         const syncMaximized = isMax => {
-            $('win-max-icon')?.classList.toggle('hidden', Boolean(isMax))
-            $('win-restore-icon')?.classList.toggle('hidden', !isMax)
+            state.isMaximized = Boolean(isMax)
+            $('win-max-icon')?.classList.toggle('hidden', state.isMaximized)
+            $('win-restore-icon')?.classList.toggle('hidden', !state.isMaximized)
             const maxBtn = $('win-max')
-            if (maxBtn) maxBtn.title = isMax ? 'Restaurar' : 'Maximizar'
+            if (maxBtn) maxBtn.title = state.isMaximized ? t('titlebar.restore') : t('titlebar.maximize')
         }
 
         $('win-min')?.addEventListener('click', () => desktop.minimize())
@@ -2493,18 +2650,18 @@
         $('desktop-data-btn')?.addEventListener('click', () => desktop.openDataFolder())
         $('desktop-update-btn')?.addEventListener('click', async () => {
             if (currentUpdateState?.status === 'downloaded') {
-                toast('Reiniciando para aplicar atualização…', 'ok')
+                toast(t('toasts.restartingForUpdate'), 'ok')
                 await desktop.installUpdate()
                 return
             }
             const next = await desktop.checkForUpdates()
             renderDesktopUpdateState(next)
             if (next?.status === 'not-available') {
-                toast(next.message || 'Você já está na versão mais recente.', 'ok')
+                toast(next.message || t('updater.notAvailableMsg', { version: next.currentVersion || '' }), 'ok')
             } else if (next?.status === 'dev-mode') {
-                toast(next.message, 'ok')
+                toast(next.message || t('updater.devModeMsg'), 'ok')
             } else if (next?.status === 'error') {
-                toast(next.message || 'Não foi possível verificar atualizações.', 'err')
+                toast(next.message || t('updater.noNetworkErr'), 'err')
             }
         })
 
@@ -2531,7 +2688,7 @@
             const prev = currentUpdateState?.status
             renderDesktopUpdateState(info)
             if (info?.status === 'downloaded' && prev !== 'downloaded') {
-                toast(`Atualização v${info.availableVersion} pronta! Clique na barra superior para instalar.`, 'ok')
+                toast(t('toasts.updateReady', { version: info.availableVersion }), 'ok')
             }
         })
         desktop.onBrowserSetup(renderBrowserSetup)
@@ -2559,6 +2716,9 @@
             if (sched) {
                 state.scheduleState = sched
             }
+            if (i18n) {
+                await i18n.setLanguage(settings?.language || i18n.getPreference() || 'auto')
+            }
             populateDesktopSettingsForm()
             populateGoalForm()
             syncMaximized(isMax)
@@ -2569,12 +2729,18 @@
                 renderBrowserSetup(started)
             }
         } catch (err) {
-            toast(`Falha ao inicializar integração desktop: ${err.message}`, 'err')
+            toast(t('toasts.refreshError', { message: err.message }), 'err')
         }
     }
 
     async function bootstrap() {
         await initDesktopShell()
+        if (i18n) {
+            const pref = state.desktopSettings?.language || i18n.getPreference() || 'auto'
+            await i18n.setLanguage(pref)
+            syncLanguageControls()
+        }
+        renderSseBadge()
         populateGoalForm()
         await Promise.all([refreshData(), loadConfig()])
         connectEvents()

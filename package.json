@@ -1,6 +1,6 @@
 {
     "name": "microsoft-rewards-script",
-    "version": "5.1.1",
+    "version": "5.2.0",
     "description": "Lumina — Microsoft Rewards desktop automation with browser and API modes.",
     "main": "electron/main.cjs",
     "author": "Netsky",

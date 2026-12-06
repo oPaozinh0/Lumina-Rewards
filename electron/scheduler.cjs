@@ -67,19 +67,21 @@ function findNextEnabledDate(fromDate, days, includeFromDate) {
     return new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate() + 1)
 }
 
-function formatRunLabel(targetDate, now = new Date()) {
+function formatRunLabel(targetDate, tr, now = new Date()) {
     if (!targetDate) return ''
-    const timeLabel = targetDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    const intl = tr?.intl || 'pt-BR'
+    const t = tr?.t || (k => k)
+    const timeLabel = targetDate.toLocaleTimeString(intl, { hour: '2-digit', minute: '2-digit' })
     const todayKey = localDateKey(now)
     const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
     const targetKey = localDateKey(targetDate)
-    if (targetKey === todayKey) return `hoje às ${timeLabel}`
-    if (targetKey === localDateKey(tomorrow)) return `amanhã às ${timeLabel}`
-    const weekday = targetDate.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })
-    return `${weekday} às ${timeLabel}`
+    if (targetKey === todayKey) return t('scheduler.todayAt', { time: timeLabel })
+    if (targetKey === localDateKey(tomorrow)) return t('scheduler.tomorrowAt', { time: timeLabel })
+    const weekday = targetDate.toLocaleDateString(intl, { weekday: 'short', day: '2-digit', month: '2-digit' })
+    return t('scheduler.dayAt', { day: weekday, time: timeLabel })
 }
 
-function createScheduler({ getSettings, saveSettings, getDataDir, isApiIdle, startRun, onStateChange }) {
+function createScheduler({ getSettings, saveSettings, getDataDir, getTranslator, isApiIdle, startRun, onStateChange }) {
     let timer = null
     let readyAfterMs = Date.now() + CATCH_UP_GRACE_MS
     let triggering = false
@@ -113,6 +115,8 @@ function createScheduler({ getSettings, saveSettings, getDataDir, isApiIdle, sta
         const sched = settings.schedule
         const todayKey = localDateKey(now)
         const dataDir = getDataDir()
+        const tr = typeof getTranslator === 'function' ? getTranslator() : { intl: 'pt-BR', t: k => k }
+        const t = tr.t
 
         if (!sched.enabled) {
             return {
@@ -124,7 +128,7 @@ function createScheduler({ getSettings, saveSettings, getDataDir, isApiIdle, sta
                 lastRunDate: sched.lastRunDate,
                 ranToday: sched.lastRunDate === todayKey || hasRewardsRunToday(dataDir, todayKey),
                 nextRunAt: null,
-                nextRunLabel: 'Agendador desativado',
+                nextRunLabel: t('scheduler.disabled'),
                 catchUpPending: false
             }
         }
@@ -144,7 +148,7 @@ function createScheduler({ getSettings, saveSettings, getDataDir, isApiIdle, sta
                     lastRunDate: sched.lastRunDate,
                     ranToday: false,
                     nextRunAt: plannedToday.toISOString(),
-                    nextRunLabel: formatRunLabel(plannedToday, now),
+                    nextRunLabel: formatRunLabel(plannedToday, tr, now),
                     catchUpPending: false
                 }
             }
@@ -159,7 +163,7 @@ function createScheduler({ getSettings, saveSettings, getDataDir, isApiIdle, sta
                     lastRunDate: sched.lastRunDate,
                     ranToday: false,
                     nextRunAt: eta.toISOString(),
-                    nextRunLabel: 'recuperação em instantes',
+                    nextRunLabel: t('scheduler.catchUpSoon'),
                     catchUpPending: true
                 }
             }
@@ -176,7 +180,7 @@ function createScheduler({ getSettings, saveSettings, getDataDir, isApiIdle, sta
             lastRunDate: sched.lastRunDate,
             ranToday,
             nextRunAt: nextPreview.toISOString(),
-            nextRunLabel: `${formatRunLabel(nextPreview, now)}${sched.jitterMinutes > 0 ? ` (±${sched.jitterMinutes}m)` : ''}`,
+            nextRunLabel: `${formatRunLabel(nextPreview, tr, now)}${sched.jitterMinutes > 0 ? ` (±${sched.jitterMinutes}m)` : ''}`,
             catchUpPending: false
         }
     }

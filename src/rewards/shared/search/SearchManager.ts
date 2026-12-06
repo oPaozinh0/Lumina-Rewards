@@ -4,6 +4,7 @@ import { executionContext } from '../../../core/ExecutionContext'
 import type { Account } from '../../../core/Account'
 import { SearchProgress, type SearchQuota } from './SearchProgress'
 import type { RewardsState } from '../../types/RewardsState'
+import { normalizeAccountLevel } from '../parsers/NormalizeRewards'
 
 export interface SearchPlan {
     mobileQuotaKnown: boolean
@@ -40,18 +41,25 @@ export class SearchManager {
             quotas.mobile.available &&
             (mobileMissing > 0 || this.bot.config.searchSettings.runOnZeroPoints)
 
+        const accountLevel = normalizeAccountLevel(data?.dashboard?.userStatus?.levelInfo?.activeLevel)
+        const level1NoMobile = accountLevel === 1 && desktopQuota.available && !quotas.mobile.available
+
         for (const [name, enabled, available] of [
             ['mobile-search-quota', this.bot.config.workers.doMobileSearch, quotas.mobile.available],
             ['desktop-search-quota', this.bot.config.workers.doDesktopSearch, desktopQuota.available]
         ] as const) {
-            if (enabled)
-                this.bot.recordActivity(
-                    name,
-                    activityResult(
-                        available ? 'confirmed' : 'unconfirmed',
-                        available ? 'quota-available' : 'quota-unavailable'
-                    )
+            if (!enabled) continue
+            if (name === 'mobile-search-quota' && level1NoMobile) {
+                this.bot.recordActivity(name, activityResult('skipped', 'level-1-no-mobile-quota'))
+                continue
+            }
+            this.bot.recordActivity(
+                name,
+                activityResult(
+                    available ? 'confirmed' : 'unconfirmed',
+                    available ? 'quota-available' : 'quota-unavailable'
                 )
+            )
         }
 
         this.bot.logger.debug(

@@ -23,6 +23,7 @@ const {
 
 const { loadDesktopSettings, writeDesktopSettings, sanitizeSettings } = require('./desktopSettings.cjs')
 const { createScheduler } = require('./scheduler.cjs')
+const { createTranslator, resolveLocale } = require('../scripts/lib/i18n.cjs')
 const {
     decryptBackupPayload,
     exportEncryptedBackup,
@@ -88,6 +89,21 @@ let browserSetupState = {
 function getIconPath(filename) {
     const candidate = path.join(APP_ROOT, 'build', filename)
     return fs.existsSync(candidate) ? candidate : null
+}
+
+function getTranslator() {
+    let sysLocale
+    try {
+        sysLocale = app.getLocale() || ''
+    } catch {
+        sysLocale = ''
+    }
+    const resolved = resolveLocale(desktopSettings?.language || 'auto', sysLocale)
+    return createTranslator(resolved, APP_ROOT)
+}
+
+function tr(key, params) {
+    return getTranslator().t(key, params)
 }
 
 function resolveDataDir() {
@@ -572,19 +588,32 @@ function handleRunCompletionNotification(statusPayload) {
     const totalCount = accounts.length
     const okCount = Math.max(0, totalCount - failedCount)
     const gained = Number(run.collected ?? 0)
-    const gainedText = gained > 0 ? `+${gained.toLocaleString('pt-BR')} pts ganhos` : '0 pts novos'
+    const intl = getTranslator().intl
+    const gainedText =
+        gained > 0
+            ? tr('electron.notifGained', { points: gained.toLocaleString(intl) })
+            : tr('electron.notifZeroGained')
 
     if (failedCount > 0) {
         showWindowsNotification({
-            title: `${APP_TITLE} — Coleta finalizada com alertas`,
-            body: `${gainedText} · ${okCount}/${totalCount} contas OK (${failedCount} com falha).`,
+            title: tr('electron.notifDoneWarnTitle'),
+            body: tr('electron.notifDoneBodyWarn', {
+                gained: gainedText,
+                ok: okCount,
+                total: totalCount,
+                failed: failedCount
+            }),
             kind: 'error',
             tab: 'overview'
         })
     } else {
         showWindowsNotification({
-            title: `${APP_TITLE} — Coleta concluída`,
-            body: `${gainedText}${totalCount ? ` · ${okCount}/${totalCount} conta${totalCount > 1 ? 's' : ''} concluída${totalCount > 1 ? 's' : ''}` : ''}.`,
+            title: tr('electron.notifDoneTitle'),
+            body: tr('electron.notifDoneBodyOk', {
+                gained: gainedText,
+                ok: okCount,
+                total: totalCount
+            }),
             kind: 'complete',
             tab: 'overview'
         })
@@ -607,7 +636,7 @@ function handleCriticalLogLine(entry) {
     lastCriticalNotifyAt = now
 
     showWindowsNotification({
-        title: `${APP_TITLE} — Atenção necessária`,
+        title: tr('electron.notifActionTitle'),
         body: msg.slice(0, 140),
         kind: 'error',
         tab: 'logs'
@@ -724,8 +753,8 @@ function setUpdateState(patch) {
 
     if (updateState.status === 'downloaded' && prevStatus !== 'downloaded') {
         showWindowsNotification({
-            title: `${APP_TITLE} — Atualização v${updateState.availableVersion ?? ''} pronta`,
-            body: 'Clique aqui ou na barra superior do Lumina para reiniciar e instalar.',
+            title: tr('electron.notifUpdateTitle', { version: updateState.availableVersion ?? '' }),
+            body: tr('electron.notifUpdateBody'),
             kind: 'update',
             tab: 'overview'
         })
@@ -766,7 +795,7 @@ function startBrowserInstall() {
         pushBrowserSetupState({
             status: 'error',
             installing: false,
-            message: 'Instalador do Patchright Chromium não encontrado no pacote.'
+            message: tr('electron.browserInstallerMissing')
         })
         return browserSetupState
     }
@@ -775,8 +804,8 @@ function startBrowserInstall() {
         status: 'installing',
         installing: true,
         percent: 2,
-        message: 'Baixando o navegador Chromium otimizado…',
-        logs: ['Iniciando instalação do Chromium (Patchright)…']
+        message: tr('electron.browserInstalling'),
+        logs: [tr('electron.browserInstalling')]
     })
 
     const child = spawn(process.execPath, [cliPath, 'install', 'chromium'], {
@@ -842,14 +871,14 @@ function startBrowserInstall() {
                 installed: true,
                 installing: false,
                 percent: 100,
-                message: 'Chromium instalado e pronto para uso.'
+                message: tr('electron.browserReady')
             })
         } else {
             pushBrowserSetupState({
                 status: 'error',
                 installed: check.installed,
                 installing: false,
-                message: `Instalação finalizou com código ${code ?? 'desconhecido'}. Verifique sua conexão e tente novamente.`
+                message: tr('electron.browserInstallFailed', { code: code ?? '?' })
             })
         }
     })
@@ -864,7 +893,7 @@ function setupAutoUpdater() {
         updateState = {
             ...updateState,
             status: 'dev-mode',
-            message: 'Modo desenvolvimento (auto-update ativo no instalador oficial).'
+            message: tr('updater.devModeMsg')
         }
         return
     }
@@ -874,7 +903,7 @@ function setupAutoUpdater() {
     } catch (error) {
         setUpdateState({
             status: 'error',
-            message: `Auto-updater indisponível: ${error instanceof Error ? error.message : String(error)}`
+            message: `Auto-updater: ${error instanceof Error ? error.message : String(error)}`
         })
         return
     }
@@ -886,7 +915,7 @@ function setupAutoUpdater() {
     autoUpdater.on('checking-for-update', () => {
         setUpdateState({
             status: 'checking',
-            message: 'Verificando atualizações no GitHub…'
+            message: tr('updater.checkingMsg')
         })
     })
 
@@ -896,7 +925,7 @@ function setupAutoUpdater() {
             availableVersion: info?.version ?? null,
             percent: 0,
             releaseNotes: typeof info?.releaseNotes === 'string' ? info.releaseNotes : '',
-            message: `Nova versão v${info?.version ?? ''} encontrada. Baixando…`
+            message: tr('updater.availableMsg', { version: info?.version ?? '' })
         })
     })
 
@@ -905,7 +934,7 @@ function setupAutoUpdater() {
             status: 'not-available',
             availableVersion: null,
             percent: 0,
-            message: `Você já está na versão mais recente (v${app.getVersion()}).`
+            message: tr('updater.notAvailableMsg', { version: app.getVersion() })
         })
     })
 
@@ -914,7 +943,7 @@ function setupAutoUpdater() {
         setUpdateState({
             status: 'downloading',
             percent,
-            message: `Baixando atualização… ${percent}%`
+            message: tr('updater.downloadingMsg', { percent })
         })
     })
 
@@ -923,16 +952,16 @@ function setupAutoUpdater() {
             status: 'downloaded',
             availableVersion: info?.version ?? updateState.availableVersion,
             percent: 100,
-            message: `Versão v${info?.version ?? updateState.availableVersion ?? ''} pronta para instalar.`
+            message: tr('updater.downloadedMsg', { version: info?.version ?? updateState.availableVersion ?? '' })
         })
     })
 
     autoUpdater.on('error', error => {
         const raw = error instanceof Error ? error.message : String(error)
         const friendly = /404|Cannot find latest\.yml|No published versions/i.test(raw)
-            ? 'Nenhuma release publicada no GitHub ainda.'
+            ? tr('updater.noReleaseErr')
             : /ERR_INTERNET_DISCONNECTED|ENOTFOUND|ETIMEDOUT|ECONNREFUSED/i.test(raw)
-              ? 'Sem conexão com o GitHub para verificar atualizações.'
+              ? tr('updater.noNetworkErr')
               : raw.slice(0, 140)
         setUpdateState({
             status: 'error',
@@ -958,7 +987,7 @@ async function checkForUpdatesNow() {
     if (!app.isPackaged || !autoUpdater) {
         setUpdateState({
             status: 'dev-mode',
-            message: 'Auto-update disponível apenas na versão instalada (.exe).'
+            message: tr('updater.devModeMsg')
         })
         return updateState
     }
@@ -1006,8 +1035,8 @@ function hideWindowToTray({ notifyIfFirst = false } = {}) {
     if (notifyIfFirst && desktopSettings && !desktopSettings.minimizeNoticeShown) {
         updateDesktopSettings({ minimizeNoticeShown: true })
         showWindowsNotification({
-            title: `${APP_TITLE} continua em segundo plano`,
-            body: 'Clique no ícone na bandeja do sistema para reabrir ou encerrar o app.',
+            title: tr('electron.notifBgTitle'),
+            body: tr('electron.notifBgBody'),
             kind: 'info',
             force: true
         })
@@ -1019,17 +1048,19 @@ function updateTrayMenu() {
     const isRunning = lastBotState === 'running' || lastBotState === 'starting'
     const schedState = scheduler?.getState()
     const statusLine = isRunning
-        ? `Executando coleta${latestRunProgress.gained > 0 ? ` (+${latestRunProgress.gained} pts)` : '…'}`
+        ? tr('electron.trayStatusRunning', {
+              gain: latestRunProgress.gained > 0 ? ` (+${latestRunProgress.gained} pts)` : '…'
+          })
         : schedState?.enabled
-          ? `Próxima coleta: ${schedState.nextRunLabel}`
-          : 'Pronto'
+          ? tr('electron.trayStatusScheduled', { label: schedState.nextRunLabel })
+          : tr('electron.trayStatusReady')
 
     tray.setToolTip(`${APP_TITLE} v${app.getVersion()} — ${statusLine}`)
 
     const updateLabel =
         updateState.status === 'downloaded'
-            ? `Instalar atualização v${updateState.availableVersion}`
-            : 'Verificar atualizações'
+            ? tr('electron.trayInstallUpdate', { version: updateState.availableVersion ?? '' })
+            : tr('electron.trayCheckUpdates')
 
     const menu = Menu.buildFromTemplate([
         {
@@ -1038,11 +1069,11 @@ function updateTrayMenu() {
         },
         { type: 'separator' },
         {
-            label: 'Abrir painel',
+            label: tr('electron.trayOpen'),
             click: () => showMainWindow()
         },
         {
-            label: isRunning ? 'Parar coleta' : 'Iniciar coleta agora',
+            label: isRunning ? tr('electron.trayStop') : tr('electron.trayStart'),
             click: () => {
                 if (isRunning) {
                     void apiRequest('POST', '/stop', {}).catch(() => {})
@@ -1052,7 +1083,7 @@ function updateTrayMenu() {
             }
         },
         {
-            label: 'Abrir pasta de dados',
+            label: tr('electron.trayOpenData'),
             click: () => void shell.openPath(dataDir)
         },
         {
@@ -1068,7 +1099,7 @@ function updateTrayMenu() {
         },
         { type: 'separator' },
         {
-            label: 'Sair do Lumina',
+            label: tr('electron.trayQuit'),
             click: () => {
                 isQuitting = true
                 app.quit()
@@ -1256,8 +1287,8 @@ function registerIpcHandlers() {
 
     ipcMain.handle('desktop:notify-test', () => {
         const shown = showWindowsNotification({
-            title: `${APP_TITLE} — Teste de notificação`,
-            body: 'Notificações nativas do Windows estão funcionando perfeitamente!',
+            title: tr('electron.notifTestTitle'),
+            body: tr('electron.notifTestBody'),
             kind: 'info',
             force: true
         })
@@ -1266,13 +1297,13 @@ function registerIpcHandlers() {
 
     ipcMain.handle('desktop:backup-export', async (_event, { password } = {}) => {
         if (typeof password !== 'string' || password.length < 4) {
-            return { ok: false, error: 'Informe uma senha com pelo menos 4 caracteres.' }
+            return { ok: false, error: tr('electron.backupMinPass') }
         }
         const dateStamp = new Date().toISOString().slice(0, 10)
         const result = await dialog.showSaveDialog(mainWindow ?? undefined, {
-            title: `${APP_TITLE} — Exportar backup criptografado`,
+            title: tr('electron.dialogExportTitle'),
             defaultPath: path.join(app.getPath('documents'), `Lumina-Backup-${dateStamp}.lumina`),
-            filters: [{ name: 'Backup criptografado do Lumina', extensions: ['lumina'] }]
+            filters: [{ name: tr('electron.dialogExportFilter'), extensions: ['lumina'] }]
         })
         if (result.canceled || !result.filePath) {
             return { ok: false, canceled: true }
@@ -1283,7 +1314,8 @@ function registerIpcHandlers() {
                 appRoot: APP_ROOT,
                 appVersion: app.getVersion(),
                 password,
-                outputPath: result.filePath
+                outputPath: result.filePath,
+                t: tr
             })
             return { ok: true, ...exported }
         } catch (error) {
@@ -1293,27 +1325,26 @@ function registerIpcHandlers() {
 
     ipcMain.handle('desktop:backup-import', async (_event, { password } = {}) => {
         if (typeof password !== 'string' || !password.length) {
-            return { ok: false, error: 'Informe a senha do arquivo de backup.' }
+            return { ok: false, error: tr('electron.backupNeedPass') }
         }
         if (lastBotState !== 'idle') {
-            return { ok: false, error: 'Pare a coleta ativa antes de restaurar um backup.' }
+            return { ok: false, error: tr('electron.backupStopBeforeRestore') }
         }
         const picked = await dialog.showOpenDialog(mainWindow ?? undefined, {
-            title: `${APP_TITLE} — Selecionar backup (.lumina)`,
+            title: tr('electron.dialogImportTitle'),
             properties: ['openFile'],
-            filters: [{ name: 'Backup criptografado do Lumina', extensions: ['lumina'] }]
+            filters: [{ name: tr('electron.dialogExportFilter'), extensions: ['lumina'] }]
         })
         if (picked.canceled || !picked.filePaths?.length) {
             return { ok: false, canceled: true }
         }
         const inputPath = picked.filePaths[0]
         try {
-            // Verify password and integrity before stopping the embedded API
-            decryptBackupPayload(fs.readFileSync(inputPath), password)
+            decryptBackupPayload(fs.readFileSync(inputPath), password, tr)
 
             await stopApiServer()
             try {
-                const imported = importEncryptedBackup({ dataDir, inputPath, password })
+                const imported = importEncryptedBackup({ dataDir, inputPath, password, t: tr })
                 desktopSettings = loadDesktopSettings(dataDir)
                 applyLoginItemSetting(desktopSettings.launchAtLogin)
                 await restartApiServer()
@@ -1332,10 +1363,10 @@ function registerIpcHandlers() {
 
     ipcMain.handle('desktop:backup-import-folder', async () => {
         if (lastBotState !== 'idle') {
-            return { ok: false, error: 'Pare a coleta ativa antes de importar dados de outra pasta.' }
+            return { ok: false, error: tr('electron.backupStopBeforeRestore') }
         }
         const picked = await dialog.showOpenDialog(mainWindow ?? undefined, {
-            title: `${APP_TITLE} — Selecionar pasta com dados (.env, config.json, sessions)`,
+            title: tr('electron.dialogFolderTitle'),
             properties: ['openDirectory']
         })
         if (picked.canceled || !picked.filePaths?.length) {
@@ -1344,15 +1375,12 @@ function registerIpcHandlers() {
         const folderPath = picked.filePaths[0]
         const found = inspectFolderForImport(folderPath)
         if (!found.length) {
-            return {
-                ok: false,
-                error: 'Nenhum arquivo do Microsoft Rewards (.env, config.json, sessions/sessions.db ou config/run-history.json) encontrado nessa pasta.'
-            }
+            return { ok: false, error: tr('electron.backupFolderEmpty') }
         }
         try {
             await stopApiServer()
             try {
-                const imported = importFromLocalFolder({ dataDir, appRoot: APP_ROOT, folderPath })
+                const imported = importFromLocalFolder({ dataDir, appRoot: APP_ROOT, folderPath, t: tr })
                 desktopSettings = loadDesktopSettings(dataDir)
                 await restartApiServer()
                 scheduler?.refresh()
@@ -1438,6 +1466,7 @@ if (singleInstanceLock) {
                 getSettings: () => desktopSettings,
                 saveSettings: patch => updateDesktopSettings(patch),
                 getDataDir: () => dataDir,
+                getTranslator: () => getTranslator(),
                 isApiIdle: async () => {
                     try {
                         const res = await apiRequest('GET', '/status')
@@ -1472,7 +1501,7 @@ if (singleInstanceLock) {
         })
         .catch(error => {
             const message = error instanceof Error ? error.message : String(error)
-            dialog.showErrorBox(`${APP_TITLE} — Erro ao iniciar`, message)
+            dialog.showErrorBox(tr('electron.startupErrorTitle'), message)
             void stopApiServer().finally(() => app.exit(1))
         })
 }

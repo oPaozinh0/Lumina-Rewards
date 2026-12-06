@@ -45,9 +45,28 @@ function collectFilesFromDir(sourceDir, appRoot, keys = null) {
     return files
 }
 
-function encryptBackupPayload(payload, password) {
+const FALLBACK_MESSAGES = {
+    'electron.backupMinPass': 'Informe uma senha com pelo menos 4 caracteres para proteger o backup.',
+    'electron.backupNeedPass': 'Informe a senha do backup.',
+    'electron.backupInvalidFile': 'Arquivo de backup inválido ou corrompido.',
+    'electron.backupUnknownFormat': 'Formato de backup não reconhecido pelo Lumina.',
+    'electron.backupUnsupportedCipher': 'Algoritmo de criptografia não suportado neste backup.',
+    'electron.backupInvalidInner': 'Estrutura interna do backup inválida.',
+    'electron.backupWrongPass': 'Senha incorreta ou arquivo de backup alterado/corrompido.',
+    'electron.backupNoFiles': 'Nenhum arquivo de dados encontrado para exportar ainda.',
+    'electron.backupEmptyRestored': 'O backup não contém arquivos válidos do Lumina.',
+    'electron.backupSameFolder': 'A pasta selecionada já é a pasta de dados ativa do Lumina.',
+    'electron.backupFolderEmpty':
+        'Nenhum arquivo do Microsoft Rewards (.env, config.json, sessions/sessions.db ou config/run-history.json) encontrado nessa pasta.'
+}
+
+function msg(t, key) {
+    return typeof t === 'function' ? t(key) : FALLBACK_MESSAGES[key] || key
+}
+
+function encryptBackupPayload(payload, password, t) {
     if (typeof password !== 'string' || password.length < 4) {
-        throw new Error('Informe uma senha com pelo menos 4 caracteres para proteger o backup.')
+        throw new Error(msg(t, 'electron.backupMinPass'))
     }
     const salt = crypto.randomBytes(32)
     const iv = crypto.randomBytes(12)
@@ -70,21 +89,21 @@ function encryptBackupPayload(payload, password) {
     return Buffer.from(JSON.stringify(envelope, null, 2) + '\n', 'utf8')
 }
 
-function decryptBackupPayload(rawBuffer, password) {
+function decryptBackupPayload(rawBuffer, password, t) {
     if (typeof password !== 'string' || !password.length) {
-        throw new Error('Informe a senha do backup.')
+        throw new Error(msg(t, 'electron.backupNeedPass'))
     }
     let envelope
     try {
         envelope = JSON.parse(rawBuffer.toString('utf8'))
     } catch {
-        throw new Error('Arquivo de backup inválido ou corrompido.')
+        throw new Error(msg(t, 'electron.backupInvalidFile'))
     }
     if (!envelope || envelope.format !== BACKUP_FORMAT || envelope.version !== BACKUP_VERSION) {
-        throw new Error('Formato de backup não reconhecido pelo Lumina.')
+        throw new Error(msg(t, 'electron.backupUnknownFormat'))
     }
     if (envelope.cipher !== 'aes-256-gcm' || envelope.kdf !== 'scrypt') {
-        throw new Error('Algoritmo de criptografia não suportado neste backup.')
+        throw new Error(msg(t, 'electron.backupUnsupportedCipher'))
     }
     try {
         const salt = Buffer.from(envelope.salt, 'base64')
@@ -97,12 +116,14 @@ function decryptBackupPayload(rawBuffer, password) {
         const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()])
         const payload = JSON.parse(plaintext.toString('utf8'))
         if (!payload || typeof payload !== 'object' || !payload.files || typeof payload.files !== 'object') {
-            throw new Error('Estrutura interna do backup inválida.')
+            throw new Error('__INVALID_INNER__')
         }
         return payload
     } catch (error) {
-        if (error instanceof Error && /Estrutura interna/.test(error.message)) throw error
-        throw new Error('Senha incorreta ou arquivo de backup alterado/corrompido.')
+        if (error instanceof Error && error.message === '__INVALID_INNER__') {
+            throw new Error(msg(t, 'electron.backupInvalidInner'))
+        }
+        throw new Error(msg(t, 'electron.backupWrongPass'))
     }
 }
 
@@ -153,18 +174,18 @@ function restoreFilesToDataDir(dataDir, filesMap) {
     return { restored, snapshotDir }
 }
 
-function exportEncryptedBackup({ dataDir, appRoot, appVersion, password, outputPath }) {
+function exportEncryptedBackup({ dataDir, appRoot, appVersion, password, outputPath, t }) {
     const files = collectFilesFromDir(dataDir, appRoot)
     const keys = Object.keys(files)
     if (!keys.length) {
-        throw new Error('Nenhum arquivo de dados encontrado para exportar ainda.')
+        throw new Error(msg(t, 'electron.backupNoFiles'))
     }
     const payload = {
         exportedAt: new Date().toISOString(),
         appVersion,
         files
     }
-    const encryptedBuffer = encryptBackupPayload(payload, password)
+    const encryptedBuffer = encryptBackupPayload(payload, password, t)
     writeFileAtomicBytes(outputPath, encryptedBuffer)
     return {
         outputPath,
@@ -174,12 +195,12 @@ function exportEncryptedBackup({ dataDir, appRoot, appVersion, password, outputP
     }
 }
 
-function importEncryptedBackup({ dataDir, inputPath, password }) {
+function importEncryptedBackup({ dataDir, inputPath, password, t }) {
     const raw = fs.readFileSync(inputPath)
-    const payload = decryptBackupPayload(raw, password)
+    const payload = decryptBackupPayload(raw, password, t)
     const { restored, snapshotDir } = restoreFilesToDataDir(dataDir, payload.files)
     if (!restored.length) {
-        throw new Error('O backup não contém arquivos válidos do Lumina.')
+        throw new Error(msg(t, 'electron.backupEmptyRestored'))
     }
     return {
         restored,
@@ -204,17 +225,15 @@ function inspectFolderForImport(folderPath) {
     return found
 }
 
-function importFromLocalFolder({ dataDir, appRoot, folderPath }) {
+function importFromLocalFolder({ dataDir, appRoot, folderPath, t }) {
     const resolvedSrc = path.resolve(folderPath)
     const resolvedDest = path.resolve(dataDir)
     if (resolvedSrc.toLowerCase() === resolvedDest.toLowerCase()) {
-        throw new Error('A pasta selecionada já é a pasta de dados ativa do Lumina.')
+        throw new Error(msg(t, 'electron.backupSameFolder'))
     }
     const files = collectFilesFromDir(resolvedSrc, appRoot)
     if (!Object.keys(files).length) {
-        throw new Error(
-            'Nenhum arquivo do Microsoft Rewards (.env, config.json, sessions/sessions.db ou config/run-history.json) encontrado nessa pasta.'
-        )
+        throw new Error(msg(t, 'electron.backupFolderEmpty'))
     }
     const { restored, snapshotDir } = restoreFilesToDataDir(dataDir, files)
     return { restored, snapshotDir }

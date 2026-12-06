@@ -29,7 +29,7 @@
                     </svg>
                 </span>
                 <span class="tb-title">Lumina</span>
-                <span id="tb-version" class="tb-version tabular">v5.1.0</span>
+                <span id="tb-version" class="tb-version tabular">v5.2.0</span>
             </div>
 
             <div class="tb-actions">
@@ -37,15 +37,27 @@
                     id="desktop-update-btn"
                     class="tb-update-pill"
                     type="button"
-                    title="Verificar atualizações no GitHub"
+                    data-i18n-title="titlebar.updatesTooltip"
+                    title="Clique para verificar atualizações no GitHub"
                 >
                     <span id="desktop-update-dot" class="tb-update-dot"></span>
-                    <span id="desktop-update-label">Atualizações</span>
+                    <span id="desktop-update-label" data-i18n="titlebar.updates">Atualizações</span>
+                </button>
+                <button
+                    id="tb-lang-btn"
+                    class="tb-lang-pill"
+                    type="button"
+                    data-i18n-title="titlebar.languageTooltip"
+                    title="Alterar idioma do Lumina"
+                >
+                    PT
                 </button>
                 <button
                     id="desktop-data-btn"
                     class="tb-util-btn"
                     type="button"
+                    data-i18n-title="titlebar.openDataFolder"
+                    data-i18n-aria="titlebar.openDataFolder"
                     title="Abrir pasta de dados (.env, config.json, sessões)"
                     aria-label="Abrir pasta de dados"
                 >
@@ -64,6 +76,8 @@
                     id="desktop-tray-btn"
                     class="tb-util-btn"
                     type="button"
+                    data-i18n-title="titlebar.hideToTray"
+                    data-i18n-aria="titlebar.hideToTray"
                     title="Ocultar na bandeja do sistema"
                     aria-label="Ocultar na bandeja do sistema"
                 >
@@ -83,7 +97,15 @@
                 <span class="tb-divider" aria-hidden="true"></span>
 
                 <div class="tb-win-controls" aria-label="Controles da janela">
-                    <button id="win-min" class="tb-win-btn" type="button" title="Minimizar" aria-label="Minimizar">
+                    <button
+                        id="win-min"
+                        class="tb-win-btn"
+                        type="button"
+                        data-i18n-title="titlebar.minimize"
+                        data-i18n-aria="titlebar.minimize"
+                        title="Minimizar"
+                        aria-label="Minimizar"
+                    >
                         <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
                             <path d="M1 5.5h8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
                         </svg>
@@ -134,6 +156,8 @@
                         id="win-close"
                         class="tb-win-btn tb-win-close"
                         type="button"
+                        data-i18n-title="titlebar.close"
+                        data-i18n-aria="titlebar.close"
                         title="Fechar"
                         aria-label="Fechar"
                     >
@@ -166,11 +190,11 @@
                     <div class="brand-copy">
                         <div class="brand-row">
                             <span class="brand-name">Lumina</span>
-                            <span id="version-badge" class="ver-tag">v5.1</span>
+                            <span id="version-badge" class="ver-tag">v5.2</span>
                         </div>
                         <div class="brand-sub">
                             <span id="sse-dot" class="status-dot dot-muted"></span>
-                            <span id="sse-label">Conectando</span>
+                            <span id="sse-label" data-i18n="header.connecting">Conectando</span>
                             <span class="dot-sep">·</span>
                             <span id="uptime-label">—</span>
                         </div>
@@ -178,19 +202,48 @@
                 </div>
 
                 <nav class="glass-pill nav-pill" role="tablist" aria-label="Navegação principal">
-                    <button class="nav-btn active" data-tab="overview" role="tab" aria-selected="true" type="button">
+                    <button
+                        class="nav-btn active"
+                        data-tab="overview"
+                        data-i18n="nav.overview"
+                        role="tab"
+                        aria-selected="true"
+                        type="button"
+                    >
                         Início
                     </button>
-                    <button class="nav-btn" data-tab="sessions" role="tab" aria-selected="false" type="button">
+                    <button
+                        class="nav-btn"
+                        data-tab="sessions"
+                        data-i18n="nav.sessions"
+                        role="tab"
+                        aria-selected="false"
+                        type="button"
+                    >
                         Sessões
                     </button>
                     <button class="nav-btn" data-tab="logs" role="tab" aria-selected="false" type="button">
-                        Console <span id="tab-errors-badge" class="nav-badge hidden">0</span>
+                        <span data-i18n="nav.logs">Console</span>
+                        <span id="tab-errors-badge" class="nav-badge hidden">0</span>
                     </button>
-                    <button class="nav-btn" data-tab="settings" role="tab" aria-selected="false" type="button">
+                    <button
+                        class="nav-btn"
+                        data-tab="settings"
+                        data-i18n="nav.settings"
+                        role="tab"
+                        aria-selected="false"
+                        type="button"
+                    >
                         Ajustes
                     </button>
-                    <button class="nav-btn" data-tab="history" role="tab" aria-selected="false" type="button">
+                    <button
+                        class="nav-btn"
+                        data-tab="history"
+                        data-i18n="nav.history"
+                        role="tab"
+                        aria-selected="false"
+                        type="button"
+                    >
                         Histórico
                     </button>
                 </nav>
@@ -198,17 +251,26 @@
                 <div class="top-right">
                     <span id="bot-state-badge" class="glass-pill state-pill state-idle">
                         <span id="state-pill-dot" class="status-dot dot-muted"></span>
-                        <span id="state-pill-label">Pronto</span>
+                        <span id="state-pill-label" data-i18n="header.ready">Pronto</span>
                     </span>
                     <button
                         id="btn-kill-browsers"
                         class="btn-glass btn-icon-pill"
                         type="button"
+                        data-i18n="header.killChromium"
+                        data-i18n-title="header.killChromiumTitle"
                         title="Encerra instâncias travadas do Chromium"
                     >
                         Fechar Chromium
                     </button>
-                    <button id="btn-token-modal" class="btn-glass btn-icon-pill hidden" type="button">Token</button>
+                    <button
+                        id="btn-token-modal"
+                        class="btn-glass btn-icon-pill hidden"
+                        data-i18n="header.token"
+                        type="button"
+                    >
+                        Token
+                    </button>
                 </div>
             </header>
 
@@ -258,6 +320,8 @@
                                             id="btn-edit-goal"
                                             class="btn-inline-ghost"
                                             type="button"
+                                            data-i18n="hero.goalEdit"
+                                            data-i18n-title="hero.goalEdit"
                                             title="Editar meta de resgate"
                                         >
                                             Editar meta
@@ -280,12 +344,13 @@
                                     >
                                         <path d="M8 5v14l11-7z" />
                                     </svg>
-                                    <span id="btn-start-label">Iniciar coleta</span>
+                                    <span id="btn-start-label" data-i18n="hero.startAll">Iniciar coleta</span>
                                 </button>
                                 <button
                                     id="btn-retry-pending"
                                     class="btn-warn-glass hidden"
                                     type="button"
+                                    data-i18n-title="hero.retryPendingTitle"
                                     title="Reexecuta somente as contas com falha ou pontos restantes"
                                 >
                                     <span id="btn-retry-pending-label">Reexecutar pendentes</span>
@@ -300,18 +365,29 @@
                                     >
                                         <rect x="6" y="6" width="12" height="12" rx="2" />
                                     </svg>
-                                    Parar
+                                    <span data-i18n="hero.stop">Parar</span>
                                 </button>
-                                <button id="btn-restart" class="btn-glass" type="button">Reiniciar</button>
+                                <button id="btn-restart" class="btn-glass" data-i18n="hero.restart" type="button">
+                                    Reiniciar
+                                </button>
                                 <button
                                     id="btn-quick-redeem"
                                     class="btn-glass"
                                     type="button"
+                                    data-i18n="hero.quickRedeem"
+                                    data-i18n-title="hero.quickRedeemTitle"
                                     title="Abre o Microsoft Rewards já logado na primeira sessão disponível"
                                 >
                                     Abrir para Resgate
                                 </button>
-                                <button id="btn-add-account" class="btn-glass" type="button">+ Adicionar conta</button>
+                                <button
+                                    id="btn-add-account"
+                                    class="btn-glass"
+                                    data-i18n="hero.addAccount"
+                                    type="button"
+                                >
+                                    + Adicionar conta
+                                </button>
                             </div>
                         </div>
 
@@ -375,17 +451,24 @@
                     <!-- Accounts Poster Shelf -->
                     <div class="shelf-head">
                         <div>
-                            <h2>Suas Contas</h2>
-                            <p class="shelf-sub">
+                            <h2 data-i18n="accounts.sectionTitle">Suas Contas</h2>
+                            <p class="shelf-sub" data-i18n="accounts.sectionSub">
                                 Passe o cursor sobre os cartões para foco · rode individualmente, abra para resgatar ou
                                 edite credenciais
                             </p>
                         </div>
-                        <button id="btn-refresh-all" class="btn-glass btn-sm" type="button">Atualizar</button>
+                        <button
+                            id="btn-refresh-all"
+                            class="btn-glass btn-sm"
+                            data-i18n="accounts.refresh"
+                            type="button"
+                        >
+                            Atualizar
+                        </button>
                     </div>
 
                     <div id="accounts-grid" class="poster-grid">
-                        <div class="glass-empty">Carregando contas...</div>
+                        <div class="glass-empty" data-i18n="sessions.loading">Carregando contas...</div>
                     </div>
                 </section>
 
@@ -395,28 +478,46 @@
                 <section id="tab-sessions" class="tab-panel">
                     <div class="shelf-head">
                         <div>
-                            <h2>Sessões &amp; Navegador</h2>
-                            <p class="shelf-sub">
-                                Abra uma sessão salva no Chromium para resgatar prêmios, faça login manual visual ou
-                                regenere cookies automaticamente.
+                            <h2 data-i18n="sessions.title">Sessões do Navegador</h2>
+                            <p class="shelf-sub" data-i18n="sessions.sub">
+                                Faça login manual com 2FA/Passkey ou abra uma sessão salva para resgatar pontos.
                             </p>
                         </div>
                         <div class="toolbar-actions">
                             <label class="ios-switch-inline">
                                 <input id="session-fresh-toggle" type="checkbox" />
                                 <span class="ios-track"></span>
-                                <span>Ignorar cookies (--fresh)</span>
+                                <span data-i18n="sessions.freshToggle">Sessão limpa (--fresh)</span>
                             </label>
-                            <button id="btn-add-account-sessions" class="btn-solid btn-sm" type="button">
+                            <button
+                                id="btn-add-account-sessions"
+                                class="btn-solid btn-sm"
+                                data-i18n="sessions.addAccount"
+                                type="button"
+                            >
                                 + Adicionar conta
                             </button>
-                            <button id="btn-regen-all" class="btn-glass btn-sm" type="button">Regenerar todas</button>
-                            <button id="btn-refresh-sessions" class="btn-glass btn-sm" type="button">Atualizar</button>
+                            <button
+                                id="btn-regen-all"
+                                class="btn-glass btn-sm"
+                                data-i18n="sessions.regenAll"
+                                type="button"
+                            >
+                                Regenerar todas
+                            </button>
+                            <button
+                                id="btn-refresh-sessions"
+                                class="btn-glass btn-sm"
+                                data-i18n="sessions.refresh"
+                                type="button"
+                            >
+                                Atualizar
+                            </button>
                         </div>
                     </div>
 
                     <div id="sessions-list" class="sessions-grid">
-                        <div class="glass-empty">Carregando sessões...</div>
+                        <div class="glass-empty" data-i18n="sessions.loading">Carregando sessões...</div>
                     </div>
                 </section>
 
@@ -426,10 +527,16 @@
                 <section id="tab-logs" class="tab-panel">
                     <div class="shelf-head">
                         <div class="glass-pill filter-pill" role="group" aria-label="Filtrar nível de log">
-                            <button class="filter-chip active" data-level="all" type="button">Todos</button>
+                            <button class="filter-chip active" data-level="all" data-i18n="logs.all" type="button">
+                                Todos
+                            </button>
                             <button class="filter-chip" data-level="info" type="button">Info+</button>
-                            <button class="filter-chip" data-level="warn" type="button">Avisos+</button>
-                            <button class="filter-chip" data-level="error" type="button">Erros</button>
+                            <button class="filter-chip" data-level="warn" data-i18n="logs.warnings" type="button">
+                                Avisos
+                            </button>
+                            <button class="filter-chip" data-level="error" data-i18n="logs.errors" type="button">
+                                Erros
+                            </button>
                         </div>
 
                         <div class="toolbar-actions">
@@ -437,14 +544,17 @@
                                 id="log-search"
                                 class="glass-input input-search"
                                 type="search"
-                                placeholder="Filtrar texto, conta ou evento..."
+                                data-i18n-placeholder="logs.searchPlaceholder"
+                                placeholder="Filtrar logs..."
                             />
                             <label class="ios-switch-inline">
                                 <input id="log-autoscroll" type="checkbox" checked />
                                 <span class="ios-track"></span>
-                                <span>Auto-rolar</span>
+                                <span>Auto-scroll</span>
                             </label>
-                            <button id="btn-clear-logs" class="btn-glass btn-sm" type="button">Limpar tela</button>
+                            <button id="btn-clear-logs" class="btn-glass btn-sm" data-i18n="logs.clear" type="button">
+                                Limpar
+                            </button>
                         </div>
                     </div>
 
@@ -457,77 +567,104 @@
                 <section id="tab-settings" class="tab-panel">
                     <div class="shelf-head">
                         <div>
-                            <h2>Ajustes</h2>
-                            <p id="config-status-text" class="shelf-sub">
-                                Alterações salvas em <code>config.json</code> entram em vigor na próxima execução.
+                            <h2 data-i18n="settings.title">Ajustes</h2>
+                            <p id="config-status-text" class="shelf-sub" data-i18n="settings.sub">
+                                Configure o bot, automação no Windows, idioma, notificações e backup.
                             </p>
                         </div>
                         <div class="toolbar-actions">
-                            <button id="btn-config-sync" class="btn-glass btn-sm" type="button">
-                                Sincronizar padrões
+                            <button
+                                id="btn-config-sync"
+                                class="btn-glass btn-sm"
+                                data-i18n="settings.syncKeys"
+                                type="button"
+                            >
+                                Sincronizar chaves
                             </button>
-                            <button id="btn-config-reload" class="btn-glass btn-sm" type="button">Recarregar</button>
-                            <button id="btn-config-save" class="btn-solid btn-sm" type="button">Salvar ajustes</button>
+                            <button
+                                id="btn-config-reload"
+                                class="btn-glass btn-sm"
+                                data-i18n="settings.reload"
+                                type="button"
+                            >
+                                Recarregar
+                            </button>
+                            <button
+                                id="btn-config-save"
+                                class="btn-solid btn-sm"
+                                data-i18n="settings.save"
+                                type="button"
+                            >
+                                Salvar ajustes
+                            </button>
                         </div>
                     </div>
 
-                    <div id="config-readonly-banner" class="glass-alert hidden">
-                        A escrita de configurações está desabilitada nesta instância. Abra com
-                        <code>Iniciar Painel.bat</code> ou <code>npm run ui</code> (ou defina
-                        <code>API_ALLOW_CONFIG_WRITE=true</code>).
+                    <div id="config-readonly-banner" class="glass-alert hidden" data-i18n="settings.readonlyBanner">
+                        Edição desabilitada: inicie com --ui ou defina API_ALLOW_CONFIG_WRITE=true.
                     </div>
 
                     <form id="config-form" class="settings-grid">
                         <fieldset class="glass-card">
-                            <legend>Geral &amp; Execução</legend>
+                            <legend data-i18n="settings.generalLegend">Execução &amp; Modo</legend>
                             <div class="setting-row">
-                                <label for="cfg-rewardsMode">Modo de execução</label>
+                                <label for="cfg-rewardsMode" data-i18n="settings.modeLabel">Modo de execução</label>
                                 <select id="cfg-rewardsMode" class="glass-input">
-                                    <option value="browser">Navegador (browser)</option>
-                                    <option value="api">API HTTP (api)</option>
+                                    <option value="browser" data-i18n="settings.modeBrowserOpt">
+                                        Browser (Chromium — recomendado)
+                                    </option>
+                                    <option value="api" data-i18n="settings.modeApiOpt">
+                                        API (mais leve, sem navegador)
+                                    </option>
                                 </select>
                             </div>
                             <div class="setting-row">
-                                <label for="cfg-clusters">Contas simultâneas (clusters)</label>
+                                <label for="cfg-clusters" data-i18n="settings.clustersLabel">
+                                    Contas simultâneas (clusters)
+                                </label>
                                 <input id="cfg-clusters" class="glass-input" type="number" min="1" max="16" />
                             </div>
                             <div class="setting-row">
-                                <label for="cfg-globalTimeout">Timeout global</label>
+                                <label for="cfg-globalTimeout" data-i18n="settings.timeoutLabel">
+                                    Tempo limite global (globalTimeout)
+                                </label>
                                 <input id="cfg-globalTimeout" class="glass-input" type="text" placeholder="30sec" />
                             </div>
                             <div class="ios-switch-list">
                                 <label class="ios-switch-row">
-                                    <span>Modo oculto (headless — sem janela visível)</span>
+                                    <span data-i18n="settings.headless">Executar navegador oculto (headless)</span>
                                     <input id="cfg-headless" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Proteção de streak automática</span>
+                                    <span data-i18n="settings.streakProtection">Proteção de streak automática</span>
                                     <input id="cfg-ensureStreakProtection" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Resgatar punchcards concluídos</span>
+                                    <span data-i18n="settings.autoClaimPunchcards">Resgatar punchcards concluídos</span>
                                     <input id="cfg-autoClaimPunchcardRewards" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Pular tarefas de 0 pontos</span>
+                                    <span data-i18n="settings.skipZeroPoints">Pular tarefas de 0 pontos</span>
                                     <input id="cfg-skipNonPointTasks" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Continuar após aviso de bot</span>
+                                    <span data-i18n="settings.continueOnBotWarning">Continuar após aviso de bot</span>
                                     <input id="cfg-continueOnBotWarning" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Logs detalhados (debugLogs)</span>
+                                    <span data-i18n="settings.debugLogs">Logs detalhados (debugLogs)</span>
                                     <input id="cfg-debugLogs" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Capturas de erro (errorDiagnostics)</span>
+                                    <span data-i18n="settings.errorDiagnostics"
+                                        >Capturas de erro (errorDiagnostics)</span
+                                    >
                                     <input id="cfg-errorDiagnostics" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
@@ -535,10 +672,10 @@
                         </fieldset>
 
                         <fieldset class="glass-card">
-                            <legend>Intervalos (Delays)</legend>
+                            <legend data-i18n="settings.delaysLegend">Intervalos (Delays)</legend>
                             <div class="delay-stack">
                                 <div class="delay-item">
-                                    <label>Entre contas (accountDelay)</label>
+                                    <label data-i18n="settings.accountDelay">Entre contas (accountDelay)</label>
                                     <div class="delay-pair">
                                         <input
                                             id="cfg-accountDelay-min"
@@ -546,7 +683,7 @@
                                             type="text"
                                             placeholder="1min"
                                         />
-                                        <span>até</span>
+                                        <span data-i18n="settings.delayTo">até</span>
                                         <input
                                             id="cfg-accountDelay-max"
                                             class="glass-input"
@@ -556,7 +693,7 @@
                                     </div>
                                 </div>
                                 <div class="delay-item">
-                                    <label>Entre tarefas (taskDelay)</label>
+                                    <label data-i18n="settings.taskDelay">Entre tarefas (taskDelay)</label>
                                     <div class="delay-pair">
                                         <input
                                             id="cfg-taskDelay-min"
@@ -564,7 +701,7 @@
                                             type="text"
                                             placeholder="15sec"
                                         />
-                                        <span>até</span>
+                                        <span data-i18n="settings.delayTo">até</span>
                                         <input
                                             id="cfg-taskDelay-max"
                                             class="glass-input"
@@ -574,7 +711,7 @@
                                     </div>
                                 </div>
                                 <div class="delay-item">
-                                    <label>Entre buscas (searchDelay)</label>
+                                    <label data-i18n="settings.searchDelay">Entre buscas (searchDelay)</label>
                                     <div class="delay-pair">
                                         <input
                                             id="cfg-searchDelay-min"
@@ -582,7 +719,7 @@
                                             type="text"
                                             placeholder="30sec"
                                         />
-                                        <span>até</span>
+                                        <span data-i18n="settings.delayTo">até</span>
                                         <input
                                             id="cfg-searchDelay-max"
                                             class="glass-input"
@@ -592,7 +729,7 @@
                                     </div>
                                 </div>
                                 <div class="delay-item">
-                                    <label>Leitura de artigos (readDelay)</label>
+                                    <label data-i18n="settings.readDelay">Leitura de artigos (readDelay)</label>
                                     <div class="delay-pair">
                                         <input
                                             id="cfg-readDelay-min"
@@ -600,7 +737,7 @@
                                             type="text"
                                             placeholder="30sec"
                                         />
-                                        <span>até</span>
+                                        <span data-i18n="settings.delayTo">até</span>
                                         <input
                                             id="cfg-readDelay-max"
                                             class="glass-input"
@@ -613,75 +750,75 @@
                         </fieldset>
 
                         <fieldset class="glass-card">
-                            <legend>Atividades (Workers)</legend>
+                            <legend data-i18n="settings.workersLegend">Atividades (Workers)</legend>
                             <div class="ios-switch-list two-col">
                                 <label class="ios-switch-row">
-                                    <span>Daily Set</span>
+                                    <span data-i18n="settings.wDailySet">Daily Set</span>
                                     <input id="cfg-w-doDailySet" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Mais promoções</span>
+                                    <span data-i18n="settings.wMorePromotions">Mais promoções</span>
                                     <input id="cfg-w-doMorePromotions" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Pontos bônus</span>
+                                    <span data-i18n="settings.wBonusPoints">Pontos bônus</span>
                                     <input id="cfg-w-doClaimBonusPoints" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Punchcards</span>
+                                    <span data-i18n="settings.wPunchCards">Punchcards</span>
                                     <input id="cfg-w-doPunchCards" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Promoções App</span>
+                                    <span data-i18n="settings.wAppPromotions">Promoções App</span>
                                     <input id="cfg-w-doAppPromotions" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Check-In Diário</span>
+                                    <span data-i18n="settings.wDailyCheckIn">Check-In Diário</span>
                                     <input id="cfg-w-doDailyCheckIn" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Read to Earn</span>
+                                    <span data-i18n="settings.wReadToEarn">Read to Earn</span>
                                     <input id="cfg-w-doReadToEarn" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Buscas Desktop</span>
+                                    <span data-i18n="settings.wDesktopSearch">Buscas Desktop</span>
                                     <input id="cfg-w-doDesktopSearch" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Buscas Mobile</span>
+                                    <span data-i18n="settings.wMobileSearch">Buscas Mobile</span>
                                     <input id="cfg-w-doMobileSearch" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Buscas Bônus</span>
+                                    <span data-i18n="settings.wBonusSearches">Buscas Bônus</span>
                                     <input id="cfg-w-doBonusSearches" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Search Perk</span>
+                                    <span data-i18n="settings.wSearchPerk">Search Perk</span>
                                     <input id="cfg-w-doActivateSearchPerk" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Visual Search</span>
+                                    <span data-i18n="settings.wVisualSearch">Visual Search</span>
                                     <input id="cfg-w-doVisualSearch" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>URL Reward</span>
+                                    <span data-i18n="settings.wUrlReward">URL Reward</span>
                                     <input id="cfg-a-urlReward" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Explore on Bing</span>
+                                    <span data-i18n="settings.wSearchOnBing">Explore on Bing</span>
                                     <input id="cfg-a-searchOnBing" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
@@ -689,9 +826,11 @@
                         </fieldset>
 
                         <fieldset class="glass-card">
-                            <legend>Buscas &amp; Experimentos</legend>
+                            <legend data-i18n="settings.searchExpLegend">Buscas &amp; Experimentos</legend>
                             <div class="setting-row">
-                                <label for="cfg-maxSearchOnBingAttempts">Tentativas Explore on Bing</label>
+                                <label for="cfg-maxSearchOnBingAttempts" data-i18n="settings.maxBingAttempts">
+                                    Tentativas Explore on Bing
+                                </label>
                                 <input
                                     id="cfg-maxSearchOnBingAttempts"
                                     class="glass-input"
@@ -701,52 +840,62 @@
                                 />
                             </div>
                             <div class="setting-row">
-                                <label for="cfg-maxBonusSearches">Máximo de buscas bônus</label>
+                                <label for="cfg-maxBonusSearches" data-i18n="settings.maxBonusSearches">
+                                    Máximo de buscas bônus
+                                </label>
                                 <input id="cfg-maxBonusSearches" class="glass-input" type="number" min="0" max="1000" />
                             </div>
                             <div class="ios-switch-list">
                                 <label class="ios-switch-row">
-                                    <span>Buscas paralelas (Desktop + Mobile juntos)</span>
+                                    <span data-i18n="settings.sParallel"
+                                        >Buscas paralelas (Desktop + Mobile juntos)</span
+                                    >
                                     <input id="cfg-s-parallelSearching" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Agrupar tópicos relacionados (clusterSearch)</span>
+                                    <span data-i18n="settings.sCluster"
+                                        >Agrupar tópicos relacionados (clusterSearch)</span
+                                    >
                                     <input id="cfg-s-clusterSearch" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Usar idioma/país da conta nas buscas</span>
+                                    <span data-i18n="settings.sUseLocale">Usar idioma/país da conta nas buscas</span>
                                     <input id="cfg-s-useAccountLocale" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Rolar resultados aleatoriamente</span>
+                                    <span data-i18n="settings.sScrollRandom">Rolar resultados aleatoriamente</span>
                                     <input id="cfg-s-scrollRandomResults" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Clicar em resultados aleatórios</span>
+                                    <span data-i18n="settings.sClickRandom">Clicar em resultados aleatórios</span>
                                     <input id="cfg-s-clickRandomResults" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Buscar mesmo sem pontos restantes</span>
+                                    <span data-i18n="settings.sRunOnZero">Buscar mesmo sem pontos restantes</span>
                                     <input id="cfg-s-runOnZeroPoints" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Experimental: bloquear imagens/mídia</span>
+                                    <span data-i18n="settings.eBlockMedia">Experimental: bloquear imagens/mídia</span>
                                     <input id="cfg-e-blockMedia" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Experimental: Edge Browsing em segundo plano</span>
+                                    <span data-i18n="settings.eEdgeBrowsing">
+                                        Experimental: Edge Browsing em segundo plano
+                                    </span>
                                     <input id="cfg-e-edgeBrowsing" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Experimental: relatório API de streak do Bing</span>
+                                    <span data-i18n="settings.eApiSearchReport">
+                                        Experimental: relatório API de streak do Bing
+                                    </span>
                                     <input id="cfg-e-browserSearchApiReport" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
@@ -755,10 +904,10 @@
 
                         <!-- WEBHOOKS (Discord, Telegram, Ntfy) -->
                         <fieldset class="glass-card span-all">
-                            <legend>Webhooks (Discord, Telegram &amp; Ntfy)</legend>
-                            <p class="card-helper">
-                                Receba alertas de coleta e erros no celular ou servidor. Clique em
-                                <strong>Salvar ajustes</strong> no topo antes de testar após alterar credenciais.
+                            <legend data-i18n="settings.webhooksLegend">Webhooks (Discord, Telegram &amp; Ntfy)</legend>
+                            <p class="card-helper" data-i18n="settings.webhooksHelper">
+                                Receba alertas de coleta e erros no celular ou servidor. Salve os ajustes no topo antes
+                                de testar após alterar credenciais.
                             </p>
                             <div class="webhook-grid">
                                 <div class="webhook-box">
@@ -772,13 +921,16 @@
                                             id="btn-test-wh-discord"
                                             class="btn-glass btn-xs"
                                             type="button"
+                                            data-i18n="settings.testSend"
                                             data-webhook-test="discord"
                                         >
                                             Testar envio
                                         </button>
                                     </div>
                                     <div class="field-stack">
-                                        <label for="cfg-wh-discord-url">URL do Webhook</label>
+                                        <label for="cfg-wh-discord-url" data-i18n="settings.webhookUrlLabel">
+                                            URL do Webhook
+                                        </label>
                                         <input
                                             id="cfg-wh-discord-url"
                                             class="glass-input secret-mask"
@@ -801,13 +953,16 @@
                                             id="btn-test-wh-telegram"
                                             class="btn-glass btn-xs"
                                             type="button"
+                                            data-i18n="settings.testSend"
                                             data-webhook-test="telegram"
                                         >
                                             Testar envio
                                         </button>
                                     </div>
                                     <div class="field-stack">
-                                        <label for="cfg-wh-telegram-token">Bot Token</label>
+                                        <label for="cfg-wh-telegram-token" data-i18n="settings.botTokenLabel">
+                                            Bot Token
+                                        </label>
                                         <input
                                             id="cfg-wh-telegram-token"
                                             class="glass-input secret-mask"
@@ -818,7 +973,9 @@
                                         />
                                     </div>
                                     <div class="field-stack">
-                                        <label for="cfg-wh-telegram-chatId">Chat ID</label>
+                                        <label for="cfg-wh-telegram-chatId" data-i18n="settings.chatIdLabel">
+                                            Chat ID
+                                        </label>
                                         <input
                                             id="cfg-wh-telegram-chatId"
                                             class="glass-input"
@@ -841,13 +998,16 @@
                                             id="btn-test-wh-ntfy"
                                             class="btn-glass btn-xs"
                                             type="button"
+                                            data-i18n="settings.testSend"
                                             data-webhook-test="ntfy"
                                         >
                                             Testar envio
                                         </button>
                                     </div>
                                     <div class="field-stack">
-                                        <label for="cfg-wh-ntfy-url">URL do Servidor</label>
+                                        <label for="cfg-wh-ntfy-url" data-i18n="settings.ntfyUrlLabel">
+                                            URL do Servidor
+                                        </label>
                                         <input
                                             id="cfg-wh-ntfy-url"
                                             class="glass-input"
@@ -859,7 +1019,9 @@
                                     </div>
                                     <div class="webhook-row-2">
                                         <div class="field-stack">
-                                            <label for="cfg-wh-ntfy-topic">Tópico</label>
+                                            <label for="cfg-wh-ntfy-topic" data-i18n="settings.ntfyTopicLabel">
+                                                Tópico
+                                            </label>
                                             <input
                                                 id="cfg-wh-ntfy-topic"
                                                 class="glass-input"
@@ -869,7 +1031,9 @@
                                             />
                                         </div>
                                         <div class="field-stack">
-                                            <label for="cfg-wh-ntfy-token">Token (opcional)</label>
+                                            <label for="cfg-wh-ntfy-token" data-i18n="settings.ntfyTokenLabel">
+                                                Token (opcional)
+                                            </label>
                                             <input
                                                 id="cfg-wh-ntfy-token"
                                                 class="glass-input secret-mask"
@@ -885,47 +1049,57 @@
                         </fieldset>
                     </form>
 
-                    <!-- DESKTOP NATIVE AUTOMATION, NOTIFICATIONS, GOAL & BACKUP -->
+                    <!-- DESKTOP NATIVE AUTOMATION, NOTIFICATIONS, LANGUAGE, GOAL & BACKUP -->
                     <div id="lumina-native-settings" class="settings-grid mt-xl">
                         <fieldset id="desktop-schedule-card" class="glass-card desktop-only">
-                            <legend>Automação &amp; Agendador do Windows</legend>
+                            <legend data-i18n="settings.automationLegend">Automação &amp; Agendador do Windows</legend>
                             <div id="schedule-live-pill" class="schedule-banner">
                                 <span class="status-dot dot-muted" id="schedule-status-dot"></span>
-                                <span id="schedule-next-text">Agendador desativado</span>
+                                <span id="schedule-next-text" data-i18n="scheduler.disabled">Agendador desativado</span>
                             </div>
                             <div class="ios-switch-list mt-md">
                                 <label class="ios-switch-row">
-                                    <span>Ativar coleta automática diária</span>
+                                    <span data-i18n="settings.schedEnabled">Ativar coleta automática diária</span>
                                     <input id="desk-sched-enabled" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Recuperar coleta perdida se o PC estava desligado (catch-up)</span>
+                                    <span data-i18n="settings.schedCatchUp">
+                                        Recuperar coleta perdida se o PC estava desligado (catch-up)
+                                    </span>
                                     <input id="desk-sched-catchup" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Iniciar Lumina minimizado com o Windows</span>
+                                    <span data-i18n="settings.launchLogin">
+                                        Iniciar Lumina minimizado com o Windows
+                                    </span>
                                     <input id="desk-launch-login" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Minimizar para a bandeja ao clicar em Fechar (✕)</span>
+                                    <span data-i18n="settings.closeToTray">
+                                        Minimizar para a bandeja ao clicar em Fechar (✕)
+                                    </span>
                                     <input id="desk-close-tray" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Impedir hibernação do PC durante a coleta</span>
+                                    <span data-i18n="settings.preventSleep">
+                                        Impedir hibernação do PC durante a coleta
+                                    </span>
                                     <input id="desk-prevent-sleep" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                             </div>
                             <div class="setting-row mt-md">
-                                <label for="desk-sched-time">Horário base</label>
+                                <label for="desk-sched-time" data-i18n="settings.baseTime">Horário base</label>
                                 <input id="desk-sched-time" class="glass-input" type="time" value="09:00" />
                             </div>
                             <div class="setting-row">
-                                <label for="desk-sched-jitter">Variação aleatória humana (± minutos)</label>
+                                <label for="desk-sched-jitter" data-i18n="settings.jitterMinutes">
+                                    Variação aleatória humana (± minutos)
+                                </label>
                                 <input
                                     id="desk-sched-jitter"
                                     class="glass-input"
@@ -936,65 +1110,146 @@
                                 />
                             </div>
                             <div class="weekday-wrap">
-                                <span class="field-mini-label">Dias da semana</span>
+                                <span class="field-mini-label" data-i18n="settings.weekdays">Dias da semana</span>
                                 <div
                                     id="desk-sched-days"
                                     class="weekday-pills"
                                     role="group"
                                     aria-label="Dias da semana"
                                 >
-                                    <button type="button" class="day-pill active" data-day="0">Dom</button>
-                                    <button type="button" class="day-pill active" data-day="1">Seg</button>
-                                    <button type="button" class="day-pill active" data-day="2">Ter</button>
-                                    <button type="button" class="day-pill active" data-day="3">Qua</button>
-                                    <button type="button" class="day-pill active" data-day="4">Qui</button>
-                                    <button type="button" class="day-pill active" data-day="5">Sex</button>
-                                    <button type="button" class="day-pill active" data-day="6">Sáb</button>
+                                    <button
+                                        type="button"
+                                        class="day-pill active"
+                                        data-day="0"
+                                        data-i18n="settings.day0"
+                                    >
+                                        Dom
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="day-pill active"
+                                        data-day="1"
+                                        data-i18n="settings.day1"
+                                    >
+                                        Seg
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="day-pill active"
+                                        data-day="2"
+                                        data-i18n="settings.day2"
+                                    >
+                                        Ter
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="day-pill active"
+                                        data-day="3"
+                                        data-i18n="settings.day3"
+                                    >
+                                        Qua
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="day-pill active"
+                                        data-day="4"
+                                        data-i18n="settings.day4"
+                                    >
+                                        Qui
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="day-pill active"
+                                        data-day="5"
+                                        data-i18n="settings.day5"
+                                    >
+                                        Sex
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="day-pill active"
+                                        data-day="6"
+                                        data-i18n="settings.day6"
+                                    >
+                                        Sáb
+                                    </button>
                                 </div>
                             </div>
                         </fieldset>
 
                         <fieldset id="desktop-notify-card" class="glass-card desktop-only">
-                            <legend>Notificações Nativas do Windows</legend>
+                            <legend data-i18n="settings.notifyLegend">Notificações Nativas do Windows</legend>
                             <div class="ios-switch-list">
                                 <label class="ios-switch-row">
-                                    <span>Modo silencioso (apenas erros e pedidos de ação)</span>
+                                    <span data-i18n="settings.notifSilent">
+                                        Modo silencioso (apenas erros e pedidos de ação)
+                                    </span>
                                     <input id="desk-notif-silent" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Resumo ao concluir coleta (pontos ganhos)</span>
+                                    <span data-i18n="settings.notifComplete">
+                                        Resumo ao concluir coleta (pontos ganhos)
+                                    </span>
                                     <input id="desk-notif-complete" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Alertas críticos (erro, login expirado, 2FA/bot)</span>
+                                    <span data-i18n="settings.notifError">
+                                        Alertas críticos (erro, login expirado, 2FA/bot)
+                                    </span>
                                     <input id="desk-notif-error" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                                 <label class="ios-switch-row">
-                                    <span>Avisar quando houver atualização pronta</span>
+                                    <span data-i18n="settings.notifUpdate"
+                                        >Avisar quando houver atualização pronta</span
+                                    >
                                     <input id="desk-notif-update" type="checkbox" />
                                     <span class="ios-track"></span>
                                 </label>
                             </div>
                             <div class="toolbar-actions mt-md">
-                                <button id="btn-test-win-notify" class="btn-glass btn-sm" type="button">
+                                <button
+                                    id="btn-test-win-notify"
+                                    class="btn-glass btn-sm"
+                                    data-i18n="settings.testWinNotify"
+                                    type="button"
+                                >
                                     Testar notificação do Windows
                                 </button>
                             </div>
                         </fieldset>
 
                         <fieldset class="glass-card">
-                            <legend>Meta de Resgate (por conta)</legend>
-                            <p class="card-helper">
+                            <legend data-i18n="settings.languageLegend">Idioma / Language</legend>
+                            <p class="card-helper" data-i18n="settings.languageHelper">
+                                Altera instantaneamente a interface, avisos, bandeja do sistema, agendador e
+                                notificações do Windows.
+                            </p>
+                            <div class="setting-row mt-md">
+                                <label for="lang-select" data-i18n="settings.languageLabel">Idioma do sistema</label>
+                                <select id="lang-select" class="glass-input">
+                                    <option value="auto" data-i18n="settings.languageAuto">
+                                        Automático (idioma do sistema)
+                                    </option>
+                                    <option value="pt-BR" data-i18n="settings.languagePt">Português (Brasil)</option>
+                                    <option value="en" data-i18n="settings.languageEn">English</option>
+                                    <option value="es" data-i18n="settings.languageEs">Español</option>
+                                </select>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="glass-card">
+                            <legend data-i18n="settings.goalLegend">Meta de Resgate (por conta)</legend>
+                            <p class="card-helper" data-i18n="settings.goalHelper">
                                 Aplicada individualmente a cada conta com previsão em dias baseada na sua média real.
                             </p>
                             <div class="preset-chips">
                                 <button
                                     type="button"
                                     class="filter-chip"
-                                    data-goal-preset-name="Robux / Vale R$10"
+                                    data-goal-preset-name="Robux"
                                     data-goal-preset-pts="1500"
                                 >
                                     1.500 pts
@@ -1025,7 +1280,7 @@
                                 </button>
                             </div>
                             <div class="setting-row mt-md">
-                                <label for="goal-name-input">Nome do prêmio</label>
+                                <label for="goal-name-input" data-i18n="settings.goalNameLabel">Nome do prêmio</label>
                                 <input
                                     id="goal-name-input"
                                     class="glass-input"
@@ -1035,7 +1290,9 @@
                                 />
                             </div>
                             <div class="setting-row">
-                                <label for="goal-points-input">Pontos necessários</label>
+                                <label for="goal-points-input" data-i18n="settings.goalPointsLabel">
+                                    Pontos necessários
+                                </label>
                                 <input
                                     id="goal-points-input"
                                     class="glass-input"
@@ -1046,28 +1303,46 @@
                                 />
                             </div>
                             <div class="toolbar-actions mt-md">
-                                <button id="btn-save-goal" class="btn-solid btn-sm" type="button">Salvar meta</button>
+                                <button
+                                    id="btn-save-goal"
+                                    class="btn-solid btn-sm"
+                                    data-i18n="settings.saveGoal"
+                                    type="button"
+                                >
+                                    Salvar meta
+                                </button>
                             </div>
                         </fieldset>
 
-                        <fieldset id="desktop-backup-card" class="glass-card desktop-only">
-                            <legend>Backup Criptografado &amp; Migração</legend>
-                            <p class="card-helper">
-                                Inclui contas (<code>.env</code>), <code>config.json</code>, sessões
-                                (<code>sessions.db</code>), histórico e agendador. Protegido por senha com
-                                <strong>AES-256-GCM</strong>.
+                        <fieldset id="desktop-backup-card" class="glass-card desktop-only span-all">
+                            <legend data-i18n="settings.backupLegend">Backup Criptografado &amp; Migração</legend>
+                            <p class="card-helper" data-i18n="settings.backupHelper">
+                                Inclui contas (.env), config.json, sessões (sessions.db), histórico e agendador.
+                                Protegido por senha com AES-256-GCM.
                             </p>
                             <div class="backup-actions mt-md">
-                                <button id="btn-backup-export" class="btn-solid btn-sm" type="button">
+                                <button
+                                    id="btn-backup-export"
+                                    class="btn-solid btn-sm"
+                                    data-i18n="settings.backupExport"
+                                    type="button"
+                                >
                                     Exportar backup (.lumina)
                                 </button>
-                                <button id="btn-backup-import" class="btn-glass btn-sm" type="button">
+                                <button
+                                    id="btn-backup-import"
+                                    class="btn-glass btn-sm"
+                                    data-i18n="settings.backupImport"
+                                    type="button"
+                                >
                                     Importar backup (.lumina)
                                 </button>
                                 <button
                                     id="btn-backup-import-folder"
                                     class="btn-glass btn-sm"
                                     type="button"
+                                    data-i18n="settings.backupImportFolder"
+                                    data-i18n-title="settings.backupImportFolderTitle"
                                     title="Migra arquivos diretamente de uma pasta local ou clone do repositório"
                                 >
                                     Importar de pasta local
@@ -1085,8 +1360,10 @@
                     <div id="analytics-panel" class="analytics-card">
                         <div class="analytics-head">
                             <div>
-                                <h2>Evolução de Pontos</h2>
-                                <p class="shelf-sub">Pontos coletados por dia a partir do histórico de execuções.</p>
+                                <h2 data-i18n="history.analyticsTitle">Evolução de Pontos</h2>
+                                <p class="shelf-sub" data-i18n="history.analyticsSub">
+                                    Pontos coletados por dia a partir do histórico de execuções.
+                                </p>
                             </div>
                             <div class="toolbar-actions">
                                 <select
@@ -1094,25 +1371,39 @@
                                     class="glass-input glass-select-sm"
                                     aria-label="Filtrar por conta"
                                 >
-                                    <option value="all">Todas as contas</option>
+                                    <option value="all" data-i18n="history.allAccounts">Todas as contas</option>
                                 </select>
                                 <div class="segmented-pill" role="group" aria-label="Período do gráfico">
-                                    <button type="button" class="seg-btn active" data-analytics-days="7">7 dias</button>
-                                    <button type="button" class="seg-btn" data-analytics-days="30">30 dias</button>
+                                    <button
+                                        type="button"
+                                        class="seg-btn active"
+                                        data-analytics-days="7"
+                                        data-i18n="history.days7"
+                                    >
+                                        7 dias
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="seg-btn"
+                                        data-analytics-days="30"
+                                        data-i18n="history.days30"
+                                    >
+                                        30 dias
+                                    </button>
                                 </div>
                             </div>
                         </div>
                         <div class="analytics-kpis">
                             <div class="kpi-pill">
-                                <span class="kpi-label">Total no período</span>
+                                <span class="kpi-label" data-i18n="history.kpiTotal">Total no período</span>
                                 <strong id="kpi-period-total" class="kpi-val tabular">0 pts</strong>
                             </div>
                             <div class="kpi-pill">
-                                <span class="kpi-label">Média diária</span>
+                                <span class="kpi-label" data-i18n="history.kpiAvg">Média diária</span>
                                 <strong id="kpi-period-avg" class="kpi-val tabular">0 pts/dia</strong>
                             </div>
                             <div class="kpi-pill">
-                                <span class="kpi-label">Melhor dia</span>
+                                <span class="kpi-label" data-i18n="history.kpiBest">Melhor dia</span>
                                 <strong id="kpi-period-best" class="kpi-val tabular">—</strong>
                             </div>
                         </div>
@@ -1129,22 +1420,33 @@
 
                     <div class="shelf-head mt-xl">
                         <div>
-                            <h2>Histórico de Execuções</h2>
-                            <p class="shelf-sub">Resumo das últimas rodadas e capturas de diagnóstico.</p>
+                            <h2 data-i18n="history.title">Histórico de Execuções</h2>
+                            <p class="shelf-sub" data-i18n="history.sub">
+                                Resumo das últimas rodadas e capturas de diagnóstico.
+                            </p>
                         </div>
-                        <button id="btn-refresh-history" class="btn-glass btn-sm" type="button">Atualizar</button>
+                        <button
+                            id="btn-refresh-history"
+                            class="btn-glass btn-sm"
+                            data-i18n="history.refresh"
+                            type="button"
+                        >
+                            Atualizar
+                        </button>
                     </div>
                     <div id="history-list" class="stack-list">
-                        <div class="glass-empty">Carregando histórico...</div>
+                        <div class="glass-empty" data-i18n="history.loading">Carregando histórico...</div>
                     </div>
 
                     <div class="shelf-head mt-xl">
                         <div>
-                            <h2>Diagnósticos de Erro</h2>
+                            <h2 data-i18n="history.diagTitle">Diagnósticos de Erro</h2>
                         </div>
                     </div>
                     <div id="diagnostics-list" class="stack-list">
-                        <div class="glass-empty">Nenhuma captura de diagnóstico encontrada.</div>
+                        <div class="glass-empty" data-i18n="history.diagEmpty">
+                            Nenhuma captura de diagnóstico encontrada.
+                        </div>
                     </div>
                 </section>
             </main>
@@ -1164,8 +1466,12 @@
                 </div>
                 <div class="dock-actions">
                     <span id="dock-meta" class="dock-meta tabular hidden"></span>
-                    <button id="btn-dock-console" class="btn-glass btn-sm" type="button">Ver console</button>
-                    <button id="btn-dock-action" class="btn-solid btn-sm" type="button">Iniciar</button>
+                    <button id="btn-dock-console" class="btn-glass btn-sm" data-i18n="dock.viewConsole" type="button">
+                        Ver console
+                    </button>
+                    <button id="btn-dock-action" class="btn-solid btn-sm" data-i18n="dock.start" type="button">
+                        Iniciar
+                    </button>
                 </div>
             </div>
         </div>
@@ -1179,14 +1485,14 @@
             aria-labelledby="account-modal-title"
         >
             <div class="glass-modal modal-lg">
-                <h2 id="account-modal-title">Adicionar conta</h2>
-                <p id="account-modal-sub" class="modal-sub">
-                    Os dados são salvos localmente no arquivo <code>.env</code> e carregados na hora.
+                <h2 id="account-modal-title" data-i18n="modals.accountAddTitle">Adicionar conta</h2>
+                <p id="account-modal-sub" class="modal-sub" data-i18n="modals.accountSub">
+                    As credenciais ficam salvas apenas no arquivo .env local desta máquina.
                 </p>
                 <form id="account-form" class="account-form" autocomplete="off">
                     <div class="form-grid">
                         <div class="field-stack span-2">
-                            <label for="acc-email">E-mail Microsoft *</label>
+                            <label for="acc-email" data-i18n="modals.emailLabel">E-mail Microsoft *</label>
                             <input
                                 id="acc-email"
                                 class="glass-input"
@@ -1198,57 +1504,55 @@
                         </div>
 
                         <div class="field-stack">
-                            <label for="acc-password">Senha (opcional)</label>
+                            <label for="acc-password" data-i18n="modals.passwordLabel">Senha</label>
                             <input
                                 id="acc-password"
                                 class="glass-input"
                                 type="password"
-                                placeholder="Deixe vazio para login sem senha"
+                                data-i18n-placeholder="modals.passwordNewPlaceholder"
+                                placeholder="Deixe vazio se usar apenas login manual"
                                 autocomplete="new-password"
                             />
-                            <span id="acc-password-hint" class="field-hint">
-                                Opcional para contas com Authenticator / login manual.
-                            </span>
+                            <span id="acc-password-hint" class="field-hint"></span>
                             <label id="acc-clear-password-wrap" class="ios-switch-inline hidden">
                                 <input id="acc-clear-password" type="checkbox" />
                                 <span class="ios-track"></span>
-                                <span>Remover senha salva</span>
+                                <span data-i18n="modals.removePassword">Remover senha salva</span>
                             </label>
                         </div>
 
                         <div class="field-stack">
-                            <label for="acc-totp">Segredo TOTP 2FA (opcional)</label>
+                            <label for="acc-totp" data-i18n="modals.totpLabel">Segredo 2FA (TOTP)</label>
                             <input
                                 id="acc-totp"
                                 class="glass-input secret-mask"
                                 type="text"
-                                placeholder="Chave Base32 do Authenticator"
+                                data-i18n-placeholder="modals.totpHint"
+                                placeholder="Opcional · chave Base32 do autenticador"
                                 autocomplete="off"
                                 spellcheck="false"
                             />
-                            <span id="acc-totp-hint" class="field-hint"
-                                >Usado para gerar códigos 2FA automaticamente.</span
-                            >
+                            <span id="acc-totp-hint" class="field-hint" data-i18n="modals.totpHint"></span>
                             <label id="acc-clear-totp-wrap" class="ios-switch-inline hidden">
                                 <input id="acc-clear-totp" type="checkbox" />
                                 <span class="ios-track"></span>
-                                <span>Remover TOTP salvo</span>
+                                <span data-i18n="modals.removeTotp">Remover segredo TOTP</span>
                             </label>
                         </div>
 
                         <div class="field-stack span-2">
-                            <label for="acc-recovery">E-mail de recuperação (opcional)</label>
+                            <label for="acc-recovery" data-i18n="modals.recoveryLabel">E-mail de recuperação</label>
                             <input
                                 id="acc-recovery"
                                 class="glass-input"
                                 type="email"
-                                placeholder="recuperacao@exemplo.com"
+                                placeholder="recovery@example.com"
                                 autocomplete="off"
                             />
                         </div>
 
                         <div class="field-stack">
-                            <label for="acc-geo">País (GEO_LOCALE)</label>
+                            <label for="acc-geo" data-i18n="modals.geoLabel">Região (GEO_LOCALE)</label>
                             <input
                                 id="acc-geo"
                                 class="glass-input"
@@ -1256,11 +1560,11 @@
                                 value="auto"
                                 placeholder="auto, BR, US..."
                             />
-                            <span class="field-hint">Use <code>auto</code> ou sigla (ex.: <code>BR</code>).</span>
+                            <span class="field-hint" data-i18n="modals.geoAuto">Auto (detectar pela conta)</span>
                         </div>
 
                         <div class="field-stack">
-                            <label for="acc-lang">Idioma (LANG_CODE)</label>
+                            <label for="acc-lang" data-i18n="modals.langLabel">Idioma (LANG_CODE)</label>
                             <input
                                 id="acc-lang"
                                 class="glass-input"
@@ -1268,37 +1572,37 @@
                                 value="pt-BR"
                                 placeholder="pt-BR, en..."
                             />
-                            <span class="field-hint">Tag BCP 47 (ex.: <code>pt-BR</code>, <code>en</code>).</span>
+                            <span class="field-hint">BCP 47 (pt-BR, en, es...)</span>
                         </div>
                     </div>
 
                     <div class="ios-switch-list two-col">
                         <label class="ios-switch-row">
-                            <span>Salvar fingerprint Desktop</span>
+                            <span data-i18n="modals.saveFpDesktop">Salvar fingerprint Desktop</span>
                             <input id="acc-fp-desktop" type="checkbox" checked />
                             <span class="ios-track"></span>
                         </label>
                         <label class="ios-switch-row">
-                            <span>Salvar fingerprint Mobile</span>
+                            <span data-i18n="modals.saveFpMobile">Salvar fingerprint Mobile</span>
                             <input id="acc-fp-mobile" type="checkbox" checked />
                             <span class="ios-track"></span>
                         </label>
                     </div>
 
                     <details id="acc-proxy-details" class="proxy-drawer">
-                        <summary>Configurações de Proxy (opcional)</summary>
+                        <summary data-i18n="modals.proxySummary">Configurações de Proxy (opcional)</summary>
                         <div class="form-grid proxy-fields">
                             <div class="field-stack">
-                                <label for="acc-proxy-url">URL do Proxy</label>
+                                <label for="acc-proxy-url" data-i18n="modals.proxyHost">Host / URL do Proxy</label>
                                 <input
                                     id="acc-proxy-url"
                                     class="glass-input"
                                     type="text"
-                                    placeholder="http://host ou socks5://host"
+                                    placeholder="http://host / socks5://host"
                                 />
                             </div>
                             <div class="field-stack">
-                                <label for="acc-proxy-port">Porta</label>
+                                <label for="acc-proxy-port" data-i18n="modals.proxyPort">Porta</label>
                                 <input
                                     id="acc-proxy-port"
                                     class="glass-input"
@@ -1309,15 +1613,16 @@
                                 />
                             </div>
                             <div class="field-stack">
-                                <label for="acc-proxy-user">Usuário</label>
+                                <label for="acc-proxy-user" data-i18n="modals.proxyUser">Usuário do Proxy</label>
                                 <input id="acc-proxy-user" class="glass-input" type="text" autocomplete="off" />
                             </div>
                             <div class="field-stack">
-                                <label for="acc-proxy-pass">Senha do Proxy</label>
+                                <label for="acc-proxy-pass" data-i18n="modals.proxyPass">Senha do Proxy</label>
                                 <input
                                     id="acc-proxy-pass"
                                     class="glass-input secret-mask"
                                     type="text"
+                                    data-i18n-placeholder="modals.proxyPassPlaceholder"
                                     placeholder="Opcional"
                                     autocomplete="off"
                                     spellcheck="false"
@@ -1325,20 +1630,26 @@
                                 <label id="acc-clear-proxy-pass-wrap" class="ios-switch-inline hidden">
                                     <input id="acc-clear-proxy-pass" type="checkbox" />
                                     <span class="ios-track"></span>
-                                    <span>Remover senha do proxy</span>
+                                    <span data-i18n="modals.removeProxyPass">Remover senha do proxy</span>
                                 </label>
                             </div>
                         </div>
                         <label class="ios-switch-row">
-                            <span>Usar proxy também em requisições HTTP (PROXY_HTTP)</span>
+                            <span data-i18n="modals.proxyHttp">
+                                Usar proxy também em requisições HTTP (PROXY_HTTP)
+                            </span>
                             <input id="acc-proxy-http" type="checkbox" />
                             <span class="ios-track"></span>
                         </label>
                     </details>
 
                     <div class="modal-actions">
-                        <button id="btn-account-cancel" class="btn-glass" type="button">Cancelar</button>
-                        <button id="btn-account-submit" class="btn-solid" type="submit">Salvar conta</button>
+                        <button id="btn-account-cancel" class="btn-glass" data-i18n="modals.cancel" type="button">
+                            Cancelar
+                        </button>
+                        <button id="btn-account-submit" class="btn-solid" data-i18n="modals.saveAccount" type="submit">
+                            Salvar conta
+                        </button>
                     </div>
                 </form>
             </div>
@@ -1353,16 +1664,25 @@
             aria-labelledby="delete-account-title"
         >
             <div class="glass-modal">
-                <h2 id="delete-account-title">Remover conta</h2>
-                <p id="delete-account-text" class="modal-sub">Tem certeza que deseja remover esta conta?</p>
+                <h2 id="delete-account-title" data-i18n="modals.deleteTitle">Remover conta</h2>
+                <p id="delete-account-text" class="modal-sub"></p>
                 <label class="ios-switch-row mt-md">
-                    <span>Também apagar sessões salvas (cookies)</span>
+                    <span data-i18n="modals.deleteSessionsOpt">Também apagar sessões salvas (cookies)</span>
                     <input id="delete-account-sessions" type="checkbox" checked />
                     <span class="ios-track"></span>
                 </label>
                 <div class="modal-actions">
-                    <button id="btn-delete-cancel" class="btn-glass" type="button">Cancelar</button>
-                    <button id="btn-delete-confirm" class="btn-danger-glass" type="button">Remover conta</button>
+                    <button id="btn-delete-cancel" class="btn-glass" data-i18n="modals.cancel" type="button">
+                        Cancelar
+                    </button>
+                    <button
+                        id="btn-delete-confirm"
+                        class="btn-danger-glass"
+                        data-i18n="modals.deleteConfirmBtn"
+                        type="button"
+                    >
+                        Remover conta
+                    </button>
                 </div>
             </div>
         </div>
@@ -1376,23 +1696,25 @@
             aria-labelledby="token-title"
         >
             <div class="glass-modal">
-                <h2 id="token-title">Autenticação da API</h2>
-                <p class="modal-sub">
-                    Informe o <code>API_TOKEN</code> definido no <code>.env</code>. O token fica salvo apenas neste
-                    navegador.
+                <h2 id="token-title" data-i18n="modals.tokenTitle">Autenticação da API</h2>
+                <p class="modal-sub" data-i18n="modals.tokenSub">
+                    Informe o API_TOKEN definido no .env. O token fica salvo apenas neste navegador.
                 </p>
                 <form id="token-form">
                     <input
                         id="token-input"
                         class="glass-input mt-md"
                         type="password"
+                        data-i18n-placeholder="modals.tokenPlaceholder"
                         placeholder="Cole o seu API_TOKEN..."
                         autocomplete="off"
                         required
                     />
                     <div class="modal-actions">
-                        <button id="btn-token-cancel" class="btn-glass" type="button">Cancelar</button>
-                        <button class="btn-solid" type="submit">Conectar</button>
+                        <button id="btn-token-cancel" class="btn-glass" data-i18n="modals.cancel" type="button">
+                            Cancelar
+                        </button>
+                        <button class="btn-solid" data-i18n="modals.connectBtn" type="submit">Conectar</button>
                     </div>
                 </form>
             </div>
@@ -1416,20 +1738,22 @@
                         <h2 id="detail-account-email">conta@exemplo.com</h2>
                         <p id="detail-account-sub" class="modal-sub"></p>
                     </div>
-                    <button id="btn-detail-close" class="btn-glass btn-sm" type="button">Fechar</button>
+                    <button id="btn-detail-close" class="btn-glass btn-sm" data-i18n="detail.close" type="button">
+                        Fechar
+                    </button>
                 </div>
 
                 <div class="detail-kpis mt-md">
                     <div class="kpi-pill">
-                        <span class="kpi-label">Saldo atual</span>
+                        <span class="kpi-label" data-i18n="detail.currentBalance">Saldo atual</span>
                         <strong id="detail-balance" class="kpi-val tabular">—</strong>
                     </div>
                     <div class="kpi-pill">
-                        <span class="kpi-label">Última coleta</span>
+                        <span class="kpi-label" data-i18n="detail.lastCollection">Última coleta</span>
                         <strong id="detail-collected" class="kpi-val tabular">—</strong>
                     </div>
                     <div class="kpi-pill">
-                        <span class="kpi-label">Média diária</span>
+                        <span class="kpi-label" data-i18n="detail.dailyAverage">Média diária</span>
                         <strong id="detail-avg" class="kpi-val tabular">—</strong>
                     </div>
                 </div>
@@ -1437,12 +1761,18 @@
                 <div id="detail-goal-box" class="detail-section mt-md"></div>
                 <div id="detail-sources-box" class="detail-section mt-md"></div>
                 <div id="detail-streaks-box" class="detail-section mt-md hidden"></div>
-                <div id="detail-error-box" class="detail-error-banner mt-md hidden"></div>
+                <div id="detail-notices-box" class="detail-section mt-md hidden"></div>
 
                 <div class="modal-actions">
-                    <button id="btn-detail-login" class="btn-glass" type="button">Login manual</button>
-                    <button id="btn-detail-redeem" class="btn-glass" type="button">Abrir para resgate</button>
-                    <button id="btn-detail-run" class="btn-solid" type="button">Rodar esta conta</button>
+                    <button id="btn-detail-login" class="btn-glass" data-i18n="detail.loginManual" type="button">
+                        Login manual
+                    </button>
+                    <button id="btn-detail-redeem" class="btn-glass" data-i18n="detail.openRedeem" type="button">
+                        Abrir para resgate
+                    </button>
+                    <button id="btn-detail-run" class="btn-solid" data-i18n="detail.runAccount" type="button">
+                        Rodar esta conta
+                    </button>
                 </div>
             </div>
         </div>
@@ -1456,24 +1786,25 @@
             aria-labelledby="backup-modal-title"
         >
             <div class="glass-modal">
-                <h2 id="backup-modal-title">Backup criptografado</h2>
-                <p id="backup-modal-sub" class="modal-sub">
-                    Defina uma senha para criptografar seu arquivo <code>.lumina</code> com AES-256-GCM.
-                </p>
+                <h2 id="backup-modal-title" data-i18n="modals.backupExportTitle">Backup criptografado</h2>
+                <p id="backup-modal-sub" class="modal-sub" data-i18n="modals.backupExportSub"></p>
                 <form id="backup-form">
                     <div class="field-stack mt-md">
-                        <label for="backup-password-input">Senha de proteção</label>
+                        <label for="backup-password-input" data-i18n="modals.backupPassLabel">Senha de proteção</label>
                         <input
                             id="backup-password-input"
                             class="glass-input"
                             type="password"
+                            data-i18n-placeholder="modals.backupPassPlaceholder"
                             placeholder="Mínimo de 4 caracteres"
                             autocomplete="off"
                             required
                         />
                     </div>
                     <div class="modal-actions">
-                        <button id="btn-backup-cancel" class="btn-glass" type="button">Cancelar</button>
+                        <button id="btn-backup-cancel" class="btn-glass" data-i18n="modals.cancel" type="button">
+                            Cancelar
+                        </button>
                         <button id="btn-backup-confirm" class="btn-solid" type="submit">Continuar</button>
                     </div>
                 </form>
@@ -1500,8 +1831,8 @@
                         </svg>
                     </div>
                     <div>
-                        <h2 id="browser-setup-title">Preparando o Lumina</h2>
-                        <p class="modal-sub">
+                        <h2 id="browser-setup-title" data-i18n="modals.browserSetupTitle">Preparando o Lumina</h2>
+                        <p class="modal-sub" data-i18n="modals.browserSetupSub">
                             Primeira execução: baixando automaticamente o Chromium otimizado (feito apenas uma vez).
                         </p>
                     </div>
@@ -1511,14 +1842,28 @@
                         <div id="browser-setup-bar" class="setup-progress-bar" style="width: 4%"></div>
                     </div>
                     <div class="setup-progress-meta">
-                        <span id="browser-setup-status">Verificando componente do navegador…</span>
+                        <span id="browser-setup-status" data-i18n="modals.browserSetupChecking">
+                            Verificando componente do navegador…
+                        </span>
                         <span id="browser-setup-pct" class="tabular">0%</span>
                     </div>
                 </div>
                 <pre id="browser-setup-log" class="setup-log hidden"></pre>
                 <div class="modal-actions">
-                    <button id="btn-browser-setup-dismiss" class="btn-glass hidden" type="button">Depois</button>
-                    <button id="btn-browser-setup-retry" class="btn-solid hidden" type="button">
+                    <button
+                        id="btn-browser-setup-dismiss"
+                        class="btn-glass hidden"
+                        data-i18n="modals.later"
+                        type="button"
+                    >
+                        Depois
+                    </button>
+                    <button
+                        id="btn-browser-setup-retry"
+                        class="btn-solid hidden"
+                        data-i18n="modals.retry"
+                        type="button"
+                    >
                         Tentar novamente
                     </button>
                 </div>
@@ -1527,6 +1872,7 @@
 
         <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
+        <script src="/ui/i18n.js"></script>
         <script src="/ui/app.js"></script>
     </body>
 </html>
