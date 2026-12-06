@@ -1,7 +1,7 @@
 {
     "name": "microsoft-rewards-script",
-    "version": "5.0.0",
-    "description": "Microsoft Rewards automation with browser and API modes.",
+    "version": "5.1.0",
+    "description": "Lumina — Microsoft Rewards desktop automation with browser and API modes.",
     "main": "electron/main.cjs",
     "author": "Netsky",
     "license": "GPL-3.0-or-later",
@@ -88,8 +88,8 @@
         "url": "https://github.com/TheNetsky/Microsoft-Rewards-Script/issues"
     },
     "build": {
-        "appId": "com.opaozinh0.microsoft-rewards",
-        "productName": "Microsoft Rewards",
+        "appId": "com.opaozinh0.lumina",
+        "productName": "Lumina",
         "asar": false,
         "npmRebuild": false,
         "compression": "maximum",
@@ -120,7 +120,7 @@
                 }
             ],
             "icon": "build/icon.ico",
-            "artifactName": "Microsoft-Rewards-Setup-${version}.${ext}"
+            "artifactName": "Lumina-Setup-${version}.${ext}"
         },
         "nsis": {
             "oneClick": false,
@@ -128,7 +128,7 @@
             "allowToChangeInstallationDirectory": true,
             "createDesktopShortcut": true,
             "createStartMenuShortcut": true,
-            "shortcutName": "Microsoft Rewards",
+            "shortcutName": "Lumina",
             "installerIcon": "build/icon.ico",
             "uninstallerIcon": "build/icon.ico",
             "installerHeaderIcon": "build/icon.ico",

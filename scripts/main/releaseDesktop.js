@@ -85,8 +85,9 @@ if (!args['skip-build']) {
 }
 
 const releaseDir = path.join(projectRoot, 'release')
-const setupFile = path.join(releaseDir, `Microsoft-Rewards-Setup-${version}.exe`)
-const blockmapFile = path.join(releaseDir, `Microsoft-Rewards-Setup-${version}.exe.blockmap`)
+const productPrefix = String(pkg.build?.productName || 'Lumina').replace(/\s+/g, '-')
+const setupFile = path.join(releaseDir, `${productPrefix}-Setup-${version}.exe`)
+const blockmapFile = path.join(releaseDir, `${productPrefix}-Setup-${version}.exe.blockmap`)
 const latestYml = path.join(releaseDir, 'latest.yml')
 
 for (const file of [setupFile, blockmapFile, latestYml]) {
@@ -98,14 +99,16 @@ for (const file of [setupFile, blockmapFile, latestYml]) {
 
 const artifacts = [setupFile, blockmapFile, latestYml]
 const defaultNotes = [
-    `## Microsoft Rewards Desktop ${tag}`,
+    `## Lumina ${tag}`,
     '',
-    '- Instalador nativo Windows (x64) com tudo embutido (runtime Node 24, bot, Control API e interface Liquid Glass).',
-    '- Barra superior personalizada (minimizar, maximizar/restaurar, fechar e minimizar para a bandeja).',
-    '- Auto-atualização direta pelo GitHub Releases (seus dados em `%APPDATA%\\Microsoft Rewards` são preservados entre atualizações).',
+    '- **Agendador Automático Nativo** com variação aleatória (jitter humano), catch-up automático se o PC estava desligado, iniciar minimizado com o Windows e proteção contra hibernação durante coletas.',
+    '- **Bandeja do Sistema & Taskbar**: minimizar para a bandeja ao fechar, controle rápido de Iniciar/Parar na bandeja e barra de progresso nativa no ícone da Taskbar.',
+    '- **Notificações Nativas do Windows + Webhooks**: alertas Toast clicáveis (resumo, erros/intervenção, atualizações, modo silencioso) e painel visual de Discord, Telegram e Ntfy com botão de teste.',
+    '- **Analytics, Detalhamento & Meta de Resgate**: gráfico Liquid Glass de 7/30 dias, detalhamento de pontos por fonte ao clicar na conta e barra de meta individual com previsão em dias.',
+    '- **Recuperação Inteligente & Backup Criptografado**: botão manual "Reexecutar pendentes", diagnóstico de saúde por conta e exportação/importação protegida por senha (`.lumina`, AES-256-GCM) + migração de pasta local.',
     '',
-    `### Instalação`,
-    `Baixe e execute **\`Microsoft-Rewards-Setup-${version}.exe\`**.`
+    '### Instalação',
+    `Baixe e execute **\`${productPrefix}-Setup-${version}.exe\`**. Quem já usa o Lumina recebe a atualização automaticamente pela barra superior.`
 ].join('\n')
 
 const notes = typeof args.notes === 'string' && args.notes.trim() ? args.notes.trim() : defaultNotes
@@ -139,7 +142,7 @@ try {
             '--repo',
             repo,
             '--title',
-            `Microsoft Rewards ${tag}`,
+            `Lumina ${tag}`,
             '--notes-file',
             notesFile,
             ...(args.draft ? ['--draft'] : ['--latest'])

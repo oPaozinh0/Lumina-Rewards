@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Microsoft Rewards — Painel</title>
+        <title>Lumina — Microsoft Rewards</title>
         <link rel="stylesheet" href="/ui/styles.css" />
     </head>
     <body>
@@ -28,8 +28,8 @@
                         />
                     </svg>
                 </span>
-                <span class="tb-title">Microsoft Rewards</span>
-                <span id="tb-version" class="tb-version tabular">v5.0.0</span>
+                <span class="tb-title">Lumina</span>
+                <span id="tb-version" class="tb-version tabular">v5.1.0</span>
             </div>
 
             <div class="tb-actions">
@@ -154,11 +154,19 @@
             <!-- Floating Apple TV Navigation Header -->
             <header class="atv-topbar">
                 <div class="brand-cluster">
-                    <div class="brand-orb" aria-hidden="true">MR</div>
+                    <div class="brand-orb brand-orb-lumina" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
+                            <circle cx="16" cy="16" r="14" fill="url(#tbOrbGrad)" />
+                            <path
+                                d="M16 7.5C16.7 12.6 19.4 15.3 24.5 16C19.4 16.7 16.7 19.4 16 24.5C15.3 19.4 12.6 16.7 7.5 16C12.6 15.3 15.3 12.6 16 7.5Z"
+                                fill="#FFFFFF"
+                            />
+                        </svg>
+                    </div>
                     <div class="brand-copy">
                         <div class="brand-row">
-                            <span class="brand-name">Rewards</span>
-                            <span id="version-badge" class="ver-tag">v5</span>
+                            <span class="brand-name">Lumina</span>
+                            <span id="version-badge" class="ver-tag">v5.1</span>
                         </div>
                         <div class="brand-sub">
                             <span id="sse-dot" class="status-dot dot-muted"></span>
@@ -219,6 +227,8 @@
                                 <span id="hero-chip-mode">Modo Browser</span>
                                 <span class="dot-sep">·</span>
                                 <span id="hero-chip-sessions">0 sessões salvas</span>
+                                <span id="hero-schedule-sep" class="dot-sep hidden">·</span>
+                                <span id="hero-schedule-chip" class="hero-chip hero-chip-accent hidden"></span>
                             </div>
 
                             <div class="hero-metric-block">
@@ -233,6 +243,32 @@
                                 Pronto para executar coletas diárias, buscas Desktop/Mobile e atividades do app.
                             </p>
 
+                            <!-- Luminous Redemption Goal Strip -->
+                            <div id="hero-goal-strip" class="hero-goal-strip hidden">
+                                <div class="hero-goal-head">
+                                    <div class="hero-goal-title-row">
+                                        <span id="hero-goal-badge" class="hero-goal-badge">Meta</span>
+                                        <span id="hero-goal-label" class="hero-goal-label">Gift Card</span>
+                                        <span id="hero-goal-account" class="hero-goal-account"></span>
+                                    </div>
+                                    <div class="hero-goal-meta">
+                                        <span id="hero-goal-numbers" class="tabular">0 / 5.000 pts</span>
+                                        <span id="hero-goal-eta" class="hero-goal-eta"></span>
+                                        <button
+                                            id="btn-edit-goal"
+                                            class="btn-inline-ghost"
+                                            type="button"
+                                            title="Editar meta de resgate"
+                                        >
+                                            Editar meta
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="hero-goal-track">
+                                    <div id="hero-goal-fill" class="hero-goal-fill" style="width: 0%"></div>
+                                </div>
+                            </div>
+
                             <div class="hero-actions">
                                 <button id="btn-start-all" class="btn-solid" type="button">
                                     <svg
@@ -245,6 +281,14 @@
                                         <path d="M8 5v14l11-7z" />
                                     </svg>
                                     <span id="btn-start-label">Iniciar coleta</span>
+                                </button>
+                                <button
+                                    id="btn-retry-pending"
+                                    class="btn-warn-glass hidden"
+                                    type="button"
+                                    title="Reexecuta somente as contas com falha ou pontos restantes"
+                                >
+                                    <span id="btn-retry-pending-label">Reexecutar pendentes</span>
                                 </button>
                                 <button id="btn-stop" class="btn-danger-glass hidden" type="button">
                                     <svg
@@ -708,14 +752,382 @@
                                 </label>
                             </div>
                         </fieldset>
+
+                        <!-- WEBHOOKS (Discord, Telegram, Ntfy) -->
+                        <fieldset class="glass-card span-all">
+                            <legend>Webhooks (Discord, Telegram &amp; Ntfy)</legend>
+                            <p class="card-helper">
+                                Receba alertas de coleta e erros no celular ou servidor. Clique em
+                                <strong>Salvar ajustes</strong> no topo antes de testar após alterar credenciais.
+                            </p>
+                            <div class="webhook-grid">
+                                <div class="webhook-box">
+                                    <div class="webhook-head">
+                                        <label class="ios-switch-inline">
+                                            <input id="cfg-wh-discord-enabled" type="checkbox" />
+                                            <span class="ios-track"></span>
+                                            <strong>Discord</strong>
+                                        </label>
+                                        <button
+                                            id="btn-test-wh-discord"
+                                            class="btn-glass btn-xs"
+                                            type="button"
+                                            data-webhook-test="discord"
+                                        >
+                                            Testar envio
+                                        </button>
+                                    </div>
+                                    <div class="field-stack">
+                                        <label for="cfg-wh-discord-url">URL do Webhook</label>
+                                        <input
+                                            id="cfg-wh-discord-url"
+                                            class="glass-input secret-mask"
+                                            type="text"
+                                            placeholder="https://discord.com/api/webhooks/..."
+                                            autocomplete="off"
+                                            spellcheck="false"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div class="webhook-box">
+                                    <div class="webhook-head">
+                                        <label class="ios-switch-inline">
+                                            <input id="cfg-wh-telegram-enabled" type="checkbox" />
+                                            <span class="ios-track"></span>
+                                            <strong>Telegram</strong>
+                                        </label>
+                                        <button
+                                            id="btn-test-wh-telegram"
+                                            class="btn-glass btn-xs"
+                                            type="button"
+                                            data-webhook-test="telegram"
+                                        >
+                                            Testar envio
+                                        </button>
+                                    </div>
+                                    <div class="field-stack">
+                                        <label for="cfg-wh-telegram-token">Bot Token</label>
+                                        <input
+                                            id="cfg-wh-telegram-token"
+                                            class="glass-input secret-mask"
+                                            type="text"
+                                            placeholder="123456:ABC-DEF..."
+                                            autocomplete="off"
+                                            spellcheck="false"
+                                        />
+                                    </div>
+                                    <div class="field-stack">
+                                        <label for="cfg-wh-telegram-chatId">Chat ID</label>
+                                        <input
+                                            id="cfg-wh-telegram-chatId"
+                                            class="glass-input"
+                                            type="text"
+                                            placeholder="-1001234567890"
+                                            autocomplete="off"
+                                            spellcheck="false"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div class="webhook-box">
+                                    <div class="webhook-head">
+                                        <label class="ios-switch-inline">
+                                            <input id="cfg-wh-ntfy-enabled" type="checkbox" />
+                                            <span class="ios-track"></span>
+                                            <strong>Ntfy</strong>
+                                        </label>
+                                        <button
+                                            id="btn-test-wh-ntfy"
+                                            class="btn-glass btn-xs"
+                                            type="button"
+                                            data-webhook-test="ntfy"
+                                        >
+                                            Testar envio
+                                        </button>
+                                    </div>
+                                    <div class="field-stack">
+                                        <label for="cfg-wh-ntfy-url">URL do Servidor</label>
+                                        <input
+                                            id="cfg-wh-ntfy-url"
+                                            class="glass-input"
+                                            type="text"
+                                            placeholder="https://ntfy.sh"
+                                            autocomplete="off"
+                                            spellcheck="false"
+                                        />
+                                    </div>
+                                    <div class="webhook-row-2">
+                                        <div class="field-stack">
+                                            <label for="cfg-wh-ntfy-topic">Tópico</label>
+                                            <input
+                                                id="cfg-wh-ntfy-topic"
+                                                class="glass-input"
+                                                type="text"
+                                                placeholder="lumina-rewards"
+                                                autocomplete="off"
+                                            />
+                                        </div>
+                                        <div class="field-stack">
+                                            <label for="cfg-wh-ntfy-token">Token (opcional)</label>
+                                            <input
+                                                id="cfg-wh-ntfy-token"
+                                                class="glass-input secret-mask"
+                                                type="text"
+                                                placeholder="tk_..."
+                                                autocomplete="off"
+                                                spellcheck="false"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </fieldset>
                     </form>
+
+                    <!-- DESKTOP NATIVE AUTOMATION, NOTIFICATIONS, GOAL & BACKUP -->
+                    <div id="lumina-native-settings" class="settings-grid mt-xl">
+                        <fieldset id="desktop-schedule-card" class="glass-card desktop-only">
+                            <legend>Automação &amp; Agendador do Windows</legend>
+                            <div id="schedule-live-pill" class="schedule-banner">
+                                <span class="status-dot dot-muted" id="schedule-status-dot"></span>
+                                <span id="schedule-next-text">Agendador desativado</span>
+                            </div>
+                            <div class="ios-switch-list mt-md">
+                                <label class="ios-switch-row">
+                                    <span>Ativar coleta automática diária</span>
+                                    <input id="desk-sched-enabled" type="checkbox" />
+                                    <span class="ios-track"></span>
+                                </label>
+                                <label class="ios-switch-row">
+                                    <span>Recuperar coleta perdida se o PC estava desligado (catch-up)</span>
+                                    <input id="desk-sched-catchup" type="checkbox" />
+                                    <span class="ios-track"></span>
+                                </label>
+                                <label class="ios-switch-row">
+                                    <span>Iniciar Lumina minimizado com o Windows</span>
+                                    <input id="desk-launch-login" type="checkbox" />
+                                    <span class="ios-track"></span>
+                                </label>
+                                <label class="ios-switch-row">
+                                    <span>Minimizar para a bandeja ao clicar em Fechar (✕)</span>
+                                    <input id="desk-close-tray" type="checkbox" />
+                                    <span class="ios-track"></span>
+                                </label>
+                                <label class="ios-switch-row">
+                                    <span>Impedir hibernação do PC durante a coleta</span>
+                                    <input id="desk-prevent-sleep" type="checkbox" />
+                                    <span class="ios-track"></span>
+                                </label>
+                            </div>
+                            <div class="setting-row mt-md">
+                                <label for="desk-sched-time">Horário base</label>
+                                <input id="desk-sched-time" class="glass-input" type="time" value="09:00" />
+                            </div>
+                            <div class="setting-row">
+                                <label for="desk-sched-jitter">Variação aleatória humana (± minutos)</label>
+                                <input
+                                    id="desk-sched-jitter"
+                                    class="glass-input"
+                                    type="number"
+                                    min="0"
+                                    max="120"
+                                    value="20"
+                                />
+                            </div>
+                            <div class="weekday-wrap">
+                                <span class="field-mini-label">Dias da semana</span>
+                                <div
+                                    id="desk-sched-days"
+                                    class="weekday-pills"
+                                    role="group"
+                                    aria-label="Dias da semana"
+                                >
+                                    <button type="button" class="day-pill active" data-day="0">Dom</button>
+                                    <button type="button" class="day-pill active" data-day="1">Seg</button>
+                                    <button type="button" class="day-pill active" data-day="2">Ter</button>
+                                    <button type="button" class="day-pill active" data-day="3">Qua</button>
+                                    <button type="button" class="day-pill active" data-day="4">Qui</button>
+                                    <button type="button" class="day-pill active" data-day="5">Sex</button>
+                                    <button type="button" class="day-pill active" data-day="6">Sáb</button>
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset id="desktop-notify-card" class="glass-card desktop-only">
+                            <legend>Notificações Nativas do Windows</legend>
+                            <div class="ios-switch-list">
+                                <label class="ios-switch-row">
+                                    <span>Modo silencioso (apenas erros e pedidos de ação)</span>
+                                    <input id="desk-notif-silent" type="checkbox" />
+                                    <span class="ios-track"></span>
+                                </label>
+                                <label class="ios-switch-row">
+                                    <span>Resumo ao concluir coleta (pontos ganhos)</span>
+                                    <input id="desk-notif-complete" type="checkbox" />
+                                    <span class="ios-track"></span>
+                                </label>
+                                <label class="ios-switch-row">
+                                    <span>Alertas críticos (erro, login expirado, 2FA/bot)</span>
+                                    <input id="desk-notif-error" type="checkbox" />
+                                    <span class="ios-track"></span>
+                                </label>
+                                <label class="ios-switch-row">
+                                    <span>Avisar quando houver atualização pronta</span>
+                                    <input id="desk-notif-update" type="checkbox" />
+                                    <span class="ios-track"></span>
+                                </label>
+                            </div>
+                            <div class="toolbar-actions mt-md">
+                                <button id="btn-test-win-notify" class="btn-glass btn-sm" type="button">
+                                    Testar notificação do Windows
+                                </button>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="glass-card">
+                            <legend>Meta de Resgate (por conta)</legend>
+                            <p class="card-helper">
+                                Aplicada individualmente a cada conta com previsão em dias baseada na sua média real.
+                            </p>
+                            <div class="preset-chips">
+                                <button
+                                    type="button"
+                                    class="filter-chip"
+                                    data-goal-preset-name="Robux / Vale R$10"
+                                    data-goal-preset-pts="1500"
+                                >
+                                    1.500 pts
+                                </button>
+                                <button
+                                    type="button"
+                                    class="filter-chip"
+                                    data-goal-preset-name="Gift Card R$15"
+                                    data-goal-preset-pts="2500"
+                                >
+                                    2.500 pts
+                                </button>
+                                <button
+                                    type="button"
+                                    class="filter-chip"
+                                    data-goal-preset-name="Gift Card R$30"
+                                    data-goal-preset-pts="5000"
+                                >
+                                    5.000 pts
+                                </button>
+                                <button
+                                    type="button"
+                                    class="filter-chip"
+                                    data-goal-preset-name="Game Pass"
+                                    data-goal-preset-pts="12000"
+                                >
+                                    12.000 pts
+                                </button>
+                            </div>
+                            <div class="setting-row mt-md">
+                                <label for="goal-name-input">Nome do prêmio</label>
+                                <input
+                                    id="goal-name-input"
+                                    class="glass-input"
+                                    type="text"
+                                    placeholder="Gift Card"
+                                    maxlength="48"
+                                />
+                            </div>
+                            <div class="setting-row">
+                                <label for="goal-points-input">Pontos necessários</label>
+                                <input
+                                    id="goal-points-input"
+                                    class="glass-input"
+                                    type="number"
+                                    min="100"
+                                    max="5000000"
+                                    step="50"
+                                />
+                            </div>
+                            <div class="toolbar-actions mt-md">
+                                <button id="btn-save-goal" class="btn-solid btn-sm" type="button">Salvar meta</button>
+                            </div>
+                        </fieldset>
+
+                        <fieldset id="desktop-backup-card" class="glass-card desktop-only">
+                            <legend>Backup Criptografado &amp; Migração</legend>
+                            <p class="card-helper">
+                                Inclui contas (<code>.env</code>), <code>config.json</code>, sessões
+                                (<code>sessions.db</code>), histórico e agendador. Protegido por senha com
+                                <strong>AES-256-GCM</strong>.
+                            </p>
+                            <div class="backup-actions mt-md">
+                                <button id="btn-backup-export" class="btn-solid btn-sm" type="button">
+                                    Exportar backup (.lumina)
+                                </button>
+                                <button id="btn-backup-import" class="btn-glass btn-sm" type="button">
+                                    Importar backup (.lumina)
+                                </button>
+                                <button
+                                    id="btn-backup-import-folder"
+                                    class="btn-glass btn-sm"
+                                    type="button"
+                                    title="Migra arquivos diretamente de uma pasta local ou clone do repositório"
+                                >
+                                    Importar de pasta local
+                                </button>
+                            </div>
+                        </fieldset>
+                    </div>
                 </section>
 
                 <!-- =========================================================
-                     TAB 5: HISTÓRICO & DIAGNÓSTICOS
+                     TAB 5: HISTÓRICO, ANALYTICS & DIAGNÓSTICOS
                      ========================================================= -->
                 <section id="tab-history" class="tab-panel">
-                    <div class="shelf-head">
+                    <!-- LIQUID GLASS ANALYTICS CHART -->
+                    <div id="analytics-panel" class="analytics-card">
+                        <div class="analytics-head">
+                            <div>
+                                <h2>Evolução de Pontos</h2>
+                                <p class="shelf-sub">Pontos coletados por dia a partir do histórico de execuções.</p>
+                            </div>
+                            <div class="toolbar-actions">
+                                <select
+                                    id="analytics-account-filter"
+                                    class="glass-input glass-select-sm"
+                                    aria-label="Filtrar por conta"
+                                >
+                                    <option value="all">Todas as contas</option>
+                                </select>
+                                <div class="segmented-pill" role="group" aria-label="Período do gráfico">
+                                    <button type="button" class="seg-btn active" data-analytics-days="7">7 dias</button>
+                                    <button type="button" class="seg-btn" data-analytics-days="30">30 dias</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="analytics-kpis">
+                            <div class="kpi-pill">
+                                <span class="kpi-label">Total no período</span>
+                                <strong id="kpi-period-total" class="kpi-val tabular">0 pts</strong>
+                            </div>
+                            <div class="kpi-pill">
+                                <span class="kpi-label">Média diária</span>
+                                <strong id="kpi-period-avg" class="kpi-val tabular">0 pts/dia</strong>
+                            </div>
+                            <div class="kpi-pill">
+                                <span class="kpi-label">Melhor dia</span>
+                                <strong id="kpi-period-best" class="kpi-val tabular">—</strong>
+                            </div>
+                        </div>
+                        <div class="chart-stage">
+                            <svg
+                                id="analytics-chart"
+                                class="analytics-svg"
+                                viewBox="0 0 860 220"
+                                preserveAspectRatio="none"
+                            ></svg>
+                            <div id="analytics-tooltip" class="chart-tooltip hidden"></div>
+                        </div>
+                    </div>
+
+                    <div class="shelf-head mt-xl">
                         <div>
                             <h2>Histórico de Execuções</h2>
                             <p class="shelf-sub">Resumo das últimas rodadas e capturas de diagnóstico.</p>
@@ -986,6 +1398,88 @@
             </div>
         </div>
 
+        <!-- ACCOUNT DETAIL MODAL -->
+        <div
+            id="account-detail-modal"
+            class="modal-backdrop hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="detail-account-email"
+        >
+            <div class="glass-modal detail-modal">
+                <div class="detail-head">
+                    <div>
+                        <div class="detail-eyebrow">
+                            <span id="detail-account-slot" class="ver-tag">#1</span>
+                            <span id="detail-account-health" class="status-chip chip-muted">—</span>
+                        </div>
+                        <h2 id="detail-account-email">conta@exemplo.com</h2>
+                        <p id="detail-account-sub" class="modal-sub"></p>
+                    </div>
+                    <button id="btn-detail-close" class="btn-glass btn-sm" type="button">Fechar</button>
+                </div>
+
+                <div class="detail-kpis mt-md">
+                    <div class="kpi-pill">
+                        <span class="kpi-label">Saldo atual</span>
+                        <strong id="detail-balance" class="kpi-val tabular">—</strong>
+                    </div>
+                    <div class="kpi-pill">
+                        <span class="kpi-label">Última coleta</span>
+                        <strong id="detail-collected" class="kpi-val tabular">—</strong>
+                    </div>
+                    <div class="kpi-pill">
+                        <span class="kpi-label">Média diária</span>
+                        <strong id="detail-avg" class="kpi-val tabular">—</strong>
+                    </div>
+                </div>
+
+                <div id="detail-goal-box" class="detail-section mt-md"></div>
+                <div id="detail-sources-box" class="detail-section mt-md"></div>
+                <div id="detail-streaks-box" class="detail-section mt-md hidden"></div>
+                <div id="detail-error-box" class="detail-error-banner mt-md hidden"></div>
+
+                <div class="modal-actions">
+                    <button id="btn-detail-login" class="btn-glass" type="button">Login manual</button>
+                    <button id="btn-detail-redeem" class="btn-glass" type="button">Abrir para resgate</button>
+                    <button id="btn-detail-run" class="btn-solid" type="button">Rodar esta conta</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- BACKUP PASSWORD MODAL -->
+        <div
+            id="backup-modal"
+            class="modal-backdrop hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="backup-modal-title"
+        >
+            <div class="glass-modal">
+                <h2 id="backup-modal-title">Backup criptografado</h2>
+                <p id="backup-modal-sub" class="modal-sub">
+                    Defina uma senha para criptografar seu arquivo <code>.lumina</code> com AES-256-GCM.
+                </p>
+                <form id="backup-form">
+                    <div class="field-stack mt-md">
+                        <label for="backup-password-input">Senha de proteção</label>
+                        <input
+                            id="backup-password-input"
+                            class="glass-input"
+                            type="password"
+                            placeholder="Mínimo de 4 caracteres"
+                            autocomplete="off"
+                            required
+                        />
+                    </div>
+                    <div class="modal-actions">
+                        <button id="btn-backup-cancel" class="btn-glass" type="button">Cancelar</button>
+                        <button id="btn-backup-confirm" class="btn-solid" type="submit">Continuar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
         <!-- FIRST-RUN CHROMIUM SETUP MODAL (Electron only) -->
         <div
             id="browser-setup-modal"
@@ -1006,10 +1500,9 @@
                         </svg>
                     </div>
                     <div>
-                        <h2 id="browser-setup-title">Preparando o Chromium</h2>
+                        <h2 id="browser-setup-title">Preparando o Lumina</h2>
                         <p class="modal-sub">
-                            Primeira execução: baixando automaticamente o navegador embutido para o Microsoft Rewards
-                            (feito apenas uma vez).
+                            Primeira execução: baixando automaticamente o Chromium otimizado (feito apenas uma vez).
                         </p>
                     </div>
                 </div>

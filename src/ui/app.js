@@ -1,8 +1,39 @@
 ;(() => {
     const TOKEN_STORAGE_KEY = 'mrs_ui_api_token'
+    const GOAL_STORAGE_KEY = 'lumina_goal_settings'
     const MAX_CLIENT_LOGS = 800
     const OUTER_RING_CIRCUMFERENCE = 414.7
     const INNER_RING_CIRCUMFERENCE = 326.7
+
+    const SOURCE_LABELS = {
+        desktopSearch: 'Buscas Desktop',
+        mobileSearch: 'Buscas Mobile',
+        dailySet: 'Daily Set',
+        morePromotions: 'Mais Promoções',
+        punchCards: 'Punchcards',
+        appPromotions: 'Promoções App',
+        dailyCheckIn: 'Check-In Diário',
+        readToEarn: 'Read to Earn',
+        bonusPoints: 'Pontos Bônus',
+        bonusSearches: 'Buscas Bônus',
+        visualSearch: 'Visual Search',
+        unattributed: 'Outras fontes'
+    }
+
+    function loadStoredGoal() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(GOAL_STORAGE_KEY) || 'null')
+            if (raw && typeof raw.targetPoints === 'number' && raw.targetPoints >= 100) {
+                return {
+                    name: String(raw.name || 'Gift Card').slice(0, 48),
+                    targetPoints: Math.round(raw.targetPoints)
+                }
+            }
+        } catch {
+            // Ignore malformed local goal
+        }
+        return { name: 'Gift Card', targetPoints: 5000 }
+    }
 
     const state = {
         token: localStorage.getItem(TOKEN_STORAGE_KEY) || '',
@@ -13,12 +44,19 @@
         accountsWritable: false,
         editingAccountIndex: null,
         deletingAccount: null,
+        detailAccountEmail: null,
+        backupMode: null,
         sessions: [],
         history: [],
         diagnostics: [],
         config: null,
         configRevision: null,
         configWritable: false,
+        desktopSettings: null,
+        scheduleState: null,
+        goal: loadStoredGoal(),
+        analyticsDays: 7,
+        analyticsAccount: 'all',
         logs: [],
         logLevel: 'all',
         logSearch: '',
@@ -193,6 +231,223 @@
         return fallback ? { email: fallback.email, platform: fallback.platform } : null
     }
 
+    function localDateKey(input) {
+        const d = input instanceof Date ? input : new Date(input)
+        if (Number.isNaN(d.getTime())) return null
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    }
+
+    function getGoalConfig() {
+        const g = state.desktopSettings?.goal || state.goal || { name: 'Gift Card', targetPoints: 5000 }
+        return {
+            name: g.name || 'Gift Card',
+            targetPoints: Math.max(100, Number(g.targetPoints) || 5000)
+        }
+    }
+
+    function buildDailyPointsSeries(days, accountFilter = 'all') {
+        const now = new Date()
+        const buckets = new Map()
+        const keys = []
+        for (let i = days - 1; i >= 0; i--) {
+            const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+            const key = localDateKey(d)
+            keys.push({
+                key,
+                shortLabel: d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
+                fullLabel: d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }),
+                points: 0
+            })
+            buckets.set(key, keys[keys.length - 1])
+        }
+
+        const filterLower = accountFilter && accountFilter !== 'all' ? accountFilter.toLowerCase() : null
+
+        for (const run of state.history) {
+            if (run.operation === 'session-regeneration') continue
+            const key = localDateKey(run.endedAt || run.startedAt)
+            if (!key || !buckets.has(key)) continue
+            const bucket = buckets.get(key)
+            if (filterLower) {
+                const match = (run.accounts || []).find(a => a.email?.toLowerCase() === filterLower)
+                if (match && typeof match.collected === 'number' && match.collected > 0) {
+                    bucket.points += match.collected
+                }
+            } else if (typeof run.collected === 'number' && run.collected > 0) {
+                bucket.points += run.collected
+            } else if (Array.isArray(run.accounts)) {
+                for (const a of run.accounts) {
+                    if (typeof a.collected === 'number' && a.collected > 0) bucket.points += a.collected
+                }
+            }
+        }
+        return keys
+    }
+
+    function computeAccountDailyAvg(email) {
+        const series = buildDailyPointsSeries(30, email)
+        const activeDays = series.filter(d => d.points > 0)
+        if (!activeDays.length) return null
+        const total = activeDays.reduce((sum, d) => sum + d.points, 0)
+        return Math.round(total / activeDays.length)
+    }
+
+    function evaluateAccountHealth(acc, live, sess) {
+        const hasDesk = Boolean(sess?.desktop?.hasStorageState)
+        const hasMob = Boolean(sess?.mobile?.hasStorageState)
+        const errText = live?.error || acc.lastError
+        const status =
+            live?.status ||
+            acc.lastStatus ||
+            (acc.lastSuccess === true ? 'completed' : acc.lastSuccess === false ? 'failed' : null)
+        const incompleteCount = live?.completion?.counts?.incomplete ?? acc.lastCompletion?.counts?.incomplete ?? 0
+        const earnableRemaining =
+            typeof acc.lastEarnable?.remaining === 'number' && acc.lastEarnable.remaining > 0
+                ? acc.lastEarnable.remaining
+                : 0
+
+        if (status === 'failed' || status === 'interrupted' || acc.lastSuccess === false || errText) {
+            return {
+                kind: 'err',
+                label: 'Erro na última coleta',
+                pending: true,
+                reason: errText || 'A última execução desta conta falhou ou foi interrompida.'
+            }
+        }
+        if (status === 'partial' || incompleteCount > 0 || earnableRemaining > 0) {
+            return {
+                kind: 'warn',
+                label: earnableRemaining > 0 ? `+${formatNumber(earnableRemaining)} pts restantes` : 'Pontos pendentes',
+                pending: true,
+                reason: 'Ainda existem tarefas ou buscas disponíveis (ex.: cooldown de busca).'
+            }
+        }
+        if (!hasDesk && !hasMob) {
+            return {
+                kind: 'err',
+                label: 'Sem sessão',
+                pending: false,
+                reason: 'Nenhuma sessão salva (Desktop/Mobile). Faça login manual.'
+            }
+        }
+        if (!hasDesk || !hasMob) {
+            return {
+                kind: 'warn',
+                label: hasDesk ? 'Falta Mobile' : 'Falta Desktop',
+                pending: false,
+                reason: 'Apenas uma das sessões está salva.'
+            }
+        }
+        if (status === 'completed' || acc.lastSuccess === true) {
+            const todayKey = localDateKey(new Date())
+            const ranToday = acc.lastRunAt && localDateKey(acc.lastRunAt) === todayKey
+            return {
+                kind: 'ok',
+                label: ranToday ? 'Completa hoje' : 'Saudável',
+                pending: false,
+                reason: 'Todas as atividades registradas na última coleta foram concluídas.'
+            }
+        }
+        return {
+            kind: 'muted',
+            label: 'Aguardando coleta',
+            pending: false,
+            reason: 'Conta pronta para a primeira coleta.'
+        }
+    }
+
+    function getPendingAccountIndexes() {
+        const liveByEmail = new Map((state.points?.accounts || []).map(a => [a.email.toLowerCase(), a]))
+        const sessionsByEmail = new Map()
+        for (const s of state.sessions) {
+            const key = s.email.toLowerCase()
+            if (!sessionsByEmail.has(key)) sessionsByEmail.set(key, {})
+            sessionsByEmail.get(key)[s.platform] = s
+        }
+        const pending = []
+        for (const acc of state.accounts) {
+            const live = liveByEmail.get(acc.email.toLowerCase())
+            const sess = sessionsByEmail.get(acc.email.toLowerCase()) || {}
+            const health = evaluateAccountHealth(acc, live, sess)
+            // Exclude accounts that simply have no session yet from auto-pending retry unless they had a run
+            if (health.pending && (sess.desktop?.hasStorageState || sess.mobile?.hasStorageState || acc.hasPassword)) {
+                pending.push(acc.index)
+            }
+        }
+        return pending
+    }
+
+    function renderHeroGoal(liveByEmail) {
+        const strip = $('hero-goal-strip')
+        if (!strip) return
+        if (!state.accounts.length) {
+            strip.classList.add('hidden')
+            return
+        }
+
+        const goal = getGoalConfig()
+        let best = null
+        for (const acc of state.accounts) {
+            const live = liveByEmail.get(acc.email.toLowerCase())
+            const bal = live?.balance ?? acc.currentBalance ?? null
+            if (typeof bal !== 'number' || !Number.isFinite(bal)) continue
+            if (!best || bal > best.balance) {
+                best = { acc, balance: bal }
+            }
+        }
+
+        if (!best) {
+            strip.classList.add('hidden')
+            return
+        }
+
+        const pct = Math.min(100, Math.round((best.balance / goal.targetPoints) * 100))
+        const remaining = Math.max(0, goal.targetPoints - best.balance)
+        const avg = computeAccountDailyAvg(best.acc.email)
+        const etaDays = remaining === 0 ? 0 : avg && avg > 0 ? Math.ceil(remaining / avg) : null
+        const ready = remaining === 0
+
+        strip.classList.remove('hidden')
+        strip.classList.toggle('is-ready', ready)
+        $('hero-goal-badge').textContent = ready ? 'Pronta para resgatar' : 'Meta'
+        $('hero-goal-label').textContent = goal.name
+        $('hero-goal-account').textContent = state.accounts.length > 1 ? `· ${best.acc.email}` : ''
+        $('hero-goal-numbers').textContent =
+            `${formatNumber(best.balance)} / ${formatNumber(goal.targetPoints)} pts (${pct}%)`
+        $('hero-goal-eta').textContent = ready
+            ? '100% atingida!'
+            : etaDays !== null
+              ? `~${etaDays} ${etaDays === 1 ? 'dia' : 'dias'}`
+              : `faltam ${formatNumber(remaining)} pts`
+        $('hero-goal-fill').style.width = `${pct}%`
+    }
+
+    function renderScheduleBanner() {
+        const sched = state.scheduleState
+        const heroChip = $('hero-schedule-chip')
+        const heroSep = $('hero-schedule-sep')
+        if (heroChip && heroSep) {
+            const show = Boolean(sched?.enabled && sched.nextRunLabel)
+            heroChip.classList.toggle('hidden', !show)
+            heroSep.classList.toggle('hidden', !show)
+            if (show) {
+                heroChip.textContent = `Agendada: ${sched.nextRunLabel}`
+            }
+        }
+
+        const textEl = $('schedule-next-text')
+        const dotEl = $('schedule-status-dot')
+        if (textEl && dotEl && sched) {
+            if (sched.enabled) {
+                dotEl.className = `status-dot ${sched.catchUpPending ? 'dot-warn' : 'dot-ok'}`
+                textEl.textContent = `Próxima coleta automática: ${sched.nextRunLabel}`
+            } else {
+                dotEl.className = 'status-dot dot-muted'
+                textEl.textContent = 'Agendador desativado'
+            }
+        }
+    }
+
     function renderHeroAndStatus() {
         const st = state.status
         const procState = st?.state || 'idle'
@@ -212,6 +467,15 @@
         $('btn-stop').classList.toggle('hidden', !isActive)
         $('btn-stop').disabled = !isActive
         $('btn-restart').disabled = Boolean(st?.shuttingDown) || procState === 'stopping' || state.accounts.length === 0
+
+        const pendingIndexes = getPendingAccountIndexes()
+        const retryBtn = $('btn-retry-pending')
+        if (retryBtn) {
+            const showRetry = isIdle && pendingIndexes.length > 0 && state.accounts.length > 0
+            retryBtn.classList.toggle('hidden', !showRetry)
+            retryBtn.disabled = !showRetry
+            $('btn-retry-pending-label').textContent = `Reexecutar pendentes (${pendingIndexes.length})`
+        }
 
         const canEditAccounts = isIdle && state.accountsWritable
         $('btn-add-account').disabled = !canEditAccounts
@@ -308,6 +572,8 @@
             totalTasks > 0 ? `Tarefas (${completedTasks}/${totalTasks})` : `Prontidão (${outerPct}%)`
         $('legend-inner-label').textContent = `Sessões (${activeSessions}/${state.accounts.length * 2})`
 
+        renderHeroGoal(liveByEmail)
+        renderScheduleBanner()
         renderDock()
     }
 
@@ -418,6 +684,17 @@
             head.appendChild(el('span', `status-chip ${statusChipClass(accStatus)}`, translateOutcome(accStatus)))
             body.appendChild(head)
 
+            // Health badge + Details trigger
+            const health = evaluateAccountHealth(acc, live, sess)
+            const healthRow = el('div', 'poster-health-row')
+            const healthPill = el('span', `health-pill health-${health.kind}`, health.label)
+            healthPill.title = health.reason
+            const detailBtn = el('button', 'poster-detail-link', 'Detalhes')
+            detailBtn.type = 'button'
+            detailBtn.addEventListener('click', () => openAccountDetailModal(acc.email))
+            healthRow.append(healthPill, detailBtn)
+            body.appendChild(healthRow)
+
             // Score + clean meters
             const scoreBlock = el('div')
             const score = el('div', 'poster-score')
@@ -435,6 +712,23 @@
 
             const meters = el('div', 'meter-stack')
             meters.style.marginTop = '12px'
+
+            // Redemption Goal meter per account
+            if (typeof balance === 'number' && Number.isFinite(balance)) {
+                const goal = getGoalConfig()
+                const goalPct = Math.min(100, Math.round((balance / goal.targetPoints) * 100))
+                const remaining = Math.max(0, goal.targetPoints - balance)
+                const avg = computeAccountDailyAvg(acc.email)
+                const eta = remaining === 0 ? 'Pronta!' : avg ? `~${Math.ceil(remaining / avg)}d` : `${goalPct}%`
+                meters.appendChild(
+                    buildMeterRow(
+                        `Meta · ${goal.name}`,
+                        `${goalPct}% · ${eta}`,
+                        goalPct,
+                        remaining === 0 ? '#34d399' : '#38bdf8'
+                    )
+                )
+            }
 
             const hasDesk = Boolean(sess.desktop?.hasStorageState)
             const hasMob = Boolean(sess.mobile?.hasStorageState)
@@ -780,9 +1074,46 @@
         $('cfg-e-edgeBrowsing').checked = Boolean(e.edgeBrowsing)
         $('cfg-e-browserSearchApiReport').checked = Boolean(e.browserSearchApiReport)
 
+        // Webhooks (preserve redacted secrets safely)
+        const wh = cfg.webhook || {}
+        const setSecretInput = (id, rawValue, defaultPlaceholder) => {
+            const input = $(id)
+            if (!input) return
+            const isRedacted = rawValue === '***REDACTED***'
+            input.dataset.redacted = isRedacted ? '1' : '0'
+            input.value = isRedacted ? '' : rawValue || ''
+            input.placeholder = isRedacted ? 'Configurado (deixe em branco para manter)' : defaultPlaceholder
+        }
+        $('cfg-wh-discord-enabled').checked = Boolean(wh.discord?.enabled)
+        setSecretInput('cfg-wh-discord-url', wh.discord?.url, 'https://discord.com/api/webhooks/...')
+
+        $('cfg-wh-telegram-enabled').checked = Boolean(wh.telegram?.enabled)
+        setSecretInput('cfg-wh-telegram-token', wh.telegram?.botToken, '123456:ABC-DEF...')
+        setSecretInput(
+            'cfg-wh-telegram-chatId',
+            wh.telegram?.chatId !== undefined && wh.telegram?.chatId !== null ? String(wh.telegram.chatId) : '',
+            '-1001234567890'
+        )
+
+        $('cfg-wh-ntfy-enabled').checked = Boolean(wh.ntfy?.enabled)
+        setSecretInput('cfg-wh-ntfy-url', wh.ntfy?.url, 'https://ntfy.sh')
+        $('cfg-wh-ntfy-topic').value = wh.ntfy?.topic || ''
+        setSecretInput('cfg-wh-ntfy-token', wh.ntfy?.token, 'tk_...')
+
         $('config-readonly-banner').classList.toggle('hidden', state.configWritable)
         $('btn-config-save').disabled = !state.configWritable
         $('btn-config-sync').disabled = !state.configWritable
+        document.querySelectorAll('[data-webhook-test]').forEach(btn => {
+            btn.disabled = !state.configWritable
+        })
+    }
+
+    function readSecretInputValue(id) {
+        const input = $(id)
+        if (!input) return ''
+        const val = input.value.trim()
+        if (!val && input.dataset.redacted === '1') return '***REDACTED***'
+        return val
     }
 
     function readConfigPatchFromForm() {
@@ -845,8 +1176,317 @@
                 blockMedia: $('cfg-e-blockMedia').checked,
                 edgeBrowsing: $('cfg-e-edgeBrowsing').checked,
                 browserSearchApiReport: $('cfg-e-browserSearchApiReport').checked
+            },
+            webhook: {
+                discord: {
+                    enabled: $('cfg-wh-discord-enabled').checked,
+                    url: readSecretInputValue('cfg-wh-discord-url')
+                },
+                telegram: {
+                    enabled: $('cfg-wh-telegram-enabled').checked,
+                    botToken: readSecretInputValue('cfg-wh-telegram-token'),
+                    chatId: readSecretInputValue('cfg-wh-telegram-chatId')
+                },
+                ntfy: {
+                    enabled: $('cfg-wh-ntfy-enabled').checked,
+                    url: readSecretInputValue('cfg-wh-ntfy-url'),
+                    topic: $('cfg-wh-ntfy-topic').value.trim(),
+                    token: readSecretInputValue('cfg-wh-ntfy-token')
+                }
             }
         }
+    }
+
+    function syncAnalyticsAccountOptions() {
+        const select = $('analytics-account-filter')
+        if (!select) return
+        const emails = new Set(state.accounts.map(a => a.email))
+        for (const run of state.history) {
+            for (const a of run.accounts || []) {
+                if (a.email) emails.add(a.email)
+            }
+        }
+        const current = state.analyticsAccount
+        select.replaceChildren()
+        const optAll = document.createElement('option')
+        optAll.value = 'all'
+        optAll.textContent = 'Todas as contas'
+        select.appendChild(optAll)
+        for (const email of emails) {
+            const opt = document.createElement('option')
+            opt.value = email
+            opt.textContent = email
+            select.appendChild(opt)
+        }
+        if (current === 'all' || [...emails].includes(current)) {
+            select.value = current
+        } else {
+            state.analyticsAccount = 'all'
+            select.value = 'all'
+        }
+    }
+
+    function renderAnalytics() {
+        const svg = $('analytics-chart')
+        if (!svg) return
+        syncAnalyticsAccountOptions()
+
+        const series = buildDailyPointsSeries(state.analyticsDays, state.analyticsAccount)
+        const total = series.reduce((sum, d) => sum + d.points, 0)
+        const activeDays = series.filter(d => d.points > 0)
+        const avg = activeDays.length ? Math.round(total / activeDays.length) : 0
+        const best = series.reduce((top, d) => (d.points > (top?.points ?? -1) ? d : top), null)
+
+        $('kpi-period-total').textContent = `+${formatNumber(total)} pts`
+        $('kpi-period-avg').textContent = `${formatNumber(avg)} pts/dia`
+        $('kpi-period-best').textContent =
+            best && best.points > 0 ? `+${formatNumber(best.points)} (${best.shortLabel})` : '—'
+
+        const W = 860
+        const H = 220
+        const padL = 44
+        const padR = 16
+        const padT = 18
+        const padB = 30
+        const plotW = W - padL - padR
+        const plotH = H - padT - padB
+        const maxVal = Math.max(100, ...series.map(d => d.points))
+        const niceMax = Math.ceil(maxVal / 50) * 50
+
+        const NS = 'http://www.w3.org/2000/svg'
+        const svgEl = (tag, attrs = {}) => {
+            const node = document.createElementNS(NS, tag)
+            for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v))
+            return node
+        }
+
+        svg.replaceChildren()
+
+        const defs = svgEl('defs')
+        const barGrad = svgEl('linearGradient', { id: 'analyticsBarGrad', x1: '0', y1: '0', x2: '0', y2: '1' })
+        barGrad.append(
+            svgEl('stop', { offset: '0%', 'stop-color': '#38bdf8', 'stop-opacity': '0.92' }),
+            svgEl('stop', { offset: '100%', 'stop-color': '#34d399', 'stop-opacity': '0.28' })
+        )
+        const areaGrad = svgEl('linearGradient', { id: 'analyticsAreaGrad', x1: '0', y1: '0', x2: '0', y2: '1' })
+        areaGrad.append(
+            svgEl('stop', { offset: '0%', 'stop-color': '#38bdf8', 'stop-opacity': '0.28' }),
+            svgEl('stop', { offset: '100%', 'stop-color': '#38bdf8', 'stop-opacity': '0.01' })
+        )
+        defs.append(barGrad, areaGrad)
+        svg.appendChild(defs)
+
+        // Horizontal grid lines & Y labels
+        for (const frac of [0, 0.5, 1]) {
+            const y = padT + plotH * (1 - frac)
+            svg.appendChild(svgEl('line', { class: 'chart-grid-line', x1: padL, x2: W - padR, y1: y, y2: y }))
+            const lbl = svgEl('text', {
+                class: 'chart-axis-label',
+                x: padL - 8,
+                y: y + 4,
+                'text-anchor': 'end'
+            })
+            lbl.textContent = formatNumber(Math.round(niceMax * frac))
+            svg.appendChild(lbl)
+        }
+
+        const step = plotW / Math.max(1, series.length)
+        const barW = Math.max(6, Math.min(34, step * 0.52))
+        const pointsCoords = series.map((item, idx) => {
+            const cx = padL + step * idx + step / 2
+            const barH = (item.points / niceMax) * plotH
+            const cy = padT + plotH - barH
+            return { ...item, cx, cy, barH }
+        })
+
+        // Area + luminous line behind/over bars when > 7 days
+        if (pointsCoords.length > 1) {
+            const lineD = pointsCoords
+                .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.cx.toFixed(1)} ${p.cy.toFixed(1)}`)
+                .join(' ')
+            const areaD = `${lineD} L ${pointsCoords[pointsCoords.length - 1].cx.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${pointsCoords[0].cx.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
+            svg.appendChild(svgEl('path', { d: areaD, fill: 'url(#analyticsAreaGrad)' }))
+            if (state.analyticsDays > 7) {
+                svg.appendChild(svgEl('path', { class: 'chart-line', d: lineD }))
+            }
+        }
+
+        const tooltip = $('analytics-tooltip')
+        const showTip = p => {
+            if (!tooltip) return
+            tooltip.textContent = `${p.fullLabel} · +${formatNumber(p.points)} pts`
+            tooltip.style.left = `${(p.cx / W) * 100}%`
+            tooltip.style.top = `${(p.cy / H) * 100}%`
+            tooltip.classList.remove('hidden')
+        }
+        const hideTip = () => tooltip?.classList.add('hidden')
+
+        const labelStride = series.length <= 7 ? 1 : series.length <= 14 ? 2 : 5
+        pointsCoords.forEach((p, idx) => {
+            if (p.points > 0) {
+                const rect = svgEl('rect', {
+                    class: 'chart-bar',
+                    x: (p.cx - barW / 2).toFixed(1),
+                    y: p.cy.toFixed(1),
+                    width: barW.toFixed(1),
+                    height: Math.max(3, p.barH).toFixed(1)
+                })
+                rect.addEventListener('mouseenter', () => showTip(p))
+                rect.addEventListener('mouseleave', hideTip)
+                svg.appendChild(rect)
+            }
+
+            const dot = svgEl('circle', {
+                class: 'chart-dot',
+                cx: p.cx.toFixed(1),
+                cy: p.cy.toFixed(1),
+                r: p.points > 0 ? '3.5' : '2'
+            })
+            dot.addEventListener('mouseenter', () => showTip(p))
+            dot.addEventListener('mouseleave', hideTip)
+            svg.appendChild(dot)
+
+            if (idx % labelStride === 0 || idx === pointsCoords.length - 1) {
+                const xl = svgEl('text', {
+                    class: 'chart-axis-label',
+                    x: p.cx.toFixed(1),
+                    y: H - 8,
+                    'text-anchor': 'middle'
+                })
+                xl.textContent = p.shortLabel
+                svg.appendChild(xl)
+            }
+        })
+    }
+
+    function openAccountDetailModal(email) {
+        const acc = state.accounts.find(a => a.email.toLowerCase() === email.toLowerCase())
+        if (!acc) return
+        state.detailAccountEmail = acc.email
+        const live = (state.points?.accounts || []).find(a => a.email.toLowerCase() === acc.email.toLowerCase())
+        const sess = {}
+        for (const s of state.sessions) {
+            if (s.email.toLowerCase() === acc.email.toLowerCase()) sess[s.platform] = s
+        }
+
+        const health = evaluateAccountHealth(acc, live, sess)
+        const balance = live?.balance ?? acc.currentBalance ?? null
+        const collected = live?.collected ?? acc.lastCollected ?? null
+        const avg = computeAccountDailyAvg(acc.email)
+        const goal = getGoalConfig()
+
+        $('detail-account-slot').textContent = `#${acc.index}`
+        $('detail-account-health').className = `health-pill health-${health.kind}`
+        $('detail-account-health').textContent = health.label
+        $('detail-account-email').textContent = acc.email
+        const meta = [
+            acc.geoLocale && acc.geoLocale !== 'auto' ? acc.geoLocale : 'Região Auto',
+            acc.langCode || 'pt-BR',
+            acc.level ? `Nível ${acc.level}` : null,
+            acc.lastRunAt ? `Última coleta: ${formatDate(acc.lastRunAt)}` : 'Ainda não executada'
+        ].filter(Boolean)
+        $('detail-account-sub').textContent = meta.join(' · ')
+
+        $('detail-balance').textContent = balance !== null ? `${formatNumber(balance)} pts` : '—'
+        $('detail-collected').textContent = collected !== null ? `+${formatNumber(collected)} pts` : '—'
+        $('detail-avg').textContent = avg !== null ? `${formatNumber(avg)} pts/dia` : '—'
+
+        // Goal box
+        const goalBox = $('detail-goal-box')
+        goalBox.replaceChildren()
+        goalBox.appendChild(el('h3', '', `Meta de Resgate · ${goal.name}`))
+        if (balance !== null) {
+            const pct = Math.min(100, Math.round((balance / goal.targetPoints) * 100))
+            const rem = Math.max(0, goal.targetPoints - balance)
+            const etaText =
+                rem === 0
+                    ? 'Meta atingida! Pronta para resgatar'
+                    : avg
+                      ? `Faltam ${formatNumber(rem)} pts (~${Math.ceil(rem / avg)} dias)`
+                      : `Faltam ${formatNumber(rem)} pts`
+            goalBox.appendChild(
+                buildMeterRow(
+                    `${formatNumber(balance)} / ${formatNumber(goal.targetPoints)} pts`,
+                    etaText,
+                    pct,
+                    rem === 0 ? '#34d399' : '#38bdf8'
+                )
+            )
+        } else {
+            goalBox.appendChild(el('div', 'poster-meta', 'Execute uma coleta para carregar o saldo desta conta.'))
+        }
+
+        // Breakdown by source
+        const sourcesBox = $('detail-sources-box')
+        sourcesBox.replaceChildren()
+        sourcesBox.appendChild(el('h3', '', 'Pontos por fonte (última coleta)'))
+        const bySource = live?.bySource || acc.lastPointsBySource
+        const entries = bySource
+            ? Object.entries(bySource).filter(([, value]) => typeof value === 'number' && value > 0)
+            : []
+        if (entries.length) {
+            const maxSource = Math.max(1, ...entries.map(([, v]) => v))
+            const list = el('div', 'source-bar-list')
+            const colors = ['#38bdf8', '#34d399', '#a78bfa', '#fbbf24', '#f472b6', '#60a5fa']
+            entries
+                .sort((a, b) => b[1] - a[1])
+                .forEach(([key, val], idx) => {
+                    const label = SOURCE_LABELS[key] || key
+                    list.appendChild(
+                        buildMeterRow(
+                            label,
+                            `+${formatNumber(val)} pts`,
+                            Math.round((val / maxSource) * 100),
+                            colors[idx % colors.length]
+                        )
+                    )
+                })
+            sourcesBox.appendChild(list)
+        } else {
+            sourcesBox.appendChild(
+                el('div', 'poster-meta', 'Sem detalhamento por fonte registrado na última execução.')
+            )
+        }
+
+        // Streaks
+        const streaksBox = $('detail-streaks-box')
+        const streaks = live?.streaks?.length ? live.streaks : acc.streaks || []
+        streaksBox.replaceChildren()
+        if (streaks.length) {
+            streaksBox.classList.remove('hidden')
+            streaksBox.appendChild(el('h3', '', 'Streaks ativas'))
+            const list = el('div', 'detail-streak-list')
+            for (const s of streaks) {
+                const label = `${s.label || s.partner || 'Streak'}: ${s.completedDays ?? 0}/${s.totalDays ?? '?'}${s.completedToday ? ' ✓' : ''}`
+                list.appendChild(el('span', `health-pill ${s.completedToday ? 'health-ok' : 'health-warn'}`, label))
+            }
+            streaksBox.appendChild(list)
+        } else {
+            streaksBox.classList.add('hidden')
+        }
+
+        // Error box
+        const errBox = $('detail-error-box')
+        const errText = live?.error || acc.lastError
+        if (errText) {
+            errBox.textContent = `Último erro: ${errText}`
+            errBox.classList.remove('hidden')
+        } else {
+            errBox.classList.add('hidden')
+        }
+
+        const isIdle = (state.status?.state || 'idle') === 'idle'
+        const hasSession = Boolean(sess.desktop?.hasStorageState || sess.mobile?.hasStorageState)
+        $('btn-detail-run').disabled = !isIdle
+        $('btn-detail-login').disabled = !isIdle
+        $('btn-detail-redeem').disabled = !hasSession
+
+        $('account-detail-modal').classList.remove('hidden')
+    }
+
+    function closeAccountDetailModal() {
+        state.detailAccountEmail = null
+        $('account-detail-modal')?.classList.add('hidden')
     }
 
     function renderHistory() {
@@ -934,13 +1574,13 @@
                 api('/points'),
                 api('/accounts'),
                 api('/sessions'),
-                api('/history?limit=15'),
+                api('/history?limit=100'),
                 api('/diagnostics')
             ])
 
             state.authRequired = Boolean(healthRes.data?.authRequired)
-            $('btn-token-modal').classList.toggle('hidden', !state.authRequired)
-            $('version-badge').textContent = `v${healthRes.data?.version || '5'}`
+            $('btn-token-modal').classList.toggle('hidden', !state.authRequired || Boolean(desktop))
+            $('version-badge').textContent = `v${healthRes.data?.version || '5.1'}`
             $('uptime-label').textContent = formatUptime(healthRes.data?.uptimeSec)
 
             state.status = statusRes.data
@@ -954,6 +1594,7 @@
             renderHeroAndStatus()
             renderAccounts()
             renderSessions()
+            renderAnalytics()
             renderHistory()
         } catch (err) {
             if (!/Token da API/.test(err.message)) {
@@ -1323,7 +1964,191 @@
             panel.classList.toggle('active', panel.id === `tab-${name}`)
         })
         if (name === 'logs') renderLogs()
-        if (name === 'settings' && !state.config) loadConfig()
+        if (name === 'history') renderAnalytics()
+        if (name === 'settings') {
+            if (!state.config) loadConfig()
+            populateGoalForm()
+            populateDesktopSettingsForm()
+        }
+    }
+
+    async function retryPendingAccounts() {
+        const pending = getPendingAccountIndexes()
+        if (!pending.length) {
+            toast('Todas as contas estão concluídas no momento.', 'ok')
+            return
+        }
+        if (pending.length === 1) {
+            await startRun({ accountIndex: pending[0] })
+            return
+        }
+        const pendingSet = new Set(pending)
+        const excludedAccountIndexes = state.accounts.filter(a => !pendingSet.has(a.index)).map(a => a.index)
+        try {
+            await api('/start', {
+                method: 'POST',
+                body: excludedAccountIndexes.length ? { excludedAccountIndexes } : {}
+            })
+            toast(`Reexecutando ${pending.length} conta(s) pendente(s)!`)
+            refreshData()
+        } catch (err) {
+            toast(err.message, 'err')
+        }
+    }
+
+    async function testWebhook(target, button) {
+        if (button) button.disabled = true
+        try {
+            await api('/webhooks/test', { method: 'POST', body: { target } })
+            toast(`Teste enviado para ${target.toUpperCase()} com sucesso!`, 'ok')
+        } catch (err) {
+            toast(`Falha ao testar ${target.toUpperCase()}: ${err.message}`, 'err')
+        } finally {
+            if (button) button.disabled = !state.configWritable
+        }
+    }
+
+    function populateGoalForm() {
+        const goal = getGoalConfig()
+        if ($('goal-name-input')) $('goal-name-input').value = goal.name
+        if ($('goal-points-input')) $('goal-points-input').value = String(goal.targetPoints)
+    }
+
+    async function saveGoalSettings() {
+        const name = ($('goal-name-input')?.value || '').trim() || 'Gift Card'
+        const targetPoints = Math.max(100, Math.min(5000000, parseInt($('goal-points-input')?.value, 10) || 5000))
+        state.goal = { name: name.slice(0, 48), targetPoints }
+        try {
+            localStorage.setItem(GOAL_STORAGE_KEY, JSON.stringify(state.goal))
+        } catch {
+            // Ignore storage errors
+        }
+        if (desktop) {
+            try {
+                const res = await desktop.saveDesktopSettings({ goal: state.goal })
+                if (res?.settings) state.desktopSettings = res.settings
+            } catch (err) {
+                toast(`Erro ao salvar meta: ${err.message}`, 'err')
+                return
+            }
+        }
+        renderHeroAndStatus()
+        renderAccounts()
+        toast(`Meta atualizada: ${state.goal.name} (${formatNumber(state.goal.targetPoints)} pts).`, 'ok')
+    }
+
+    function populateDesktopSettingsForm() {
+        const s = state.desktopSettings
+        if (!s) return
+        if ($('desk-close-tray')) $('desk-close-tray').checked = Boolean(s.closeToTray)
+        if ($('desk-launch-login')) $('desk-launch-login').checked = Boolean(s.launchAtLogin)
+        if ($('desk-prevent-sleep')) $('desk-prevent-sleep').checked = Boolean(s.preventSleepWhileRunning)
+
+        const sched = s.schedule || {}
+        if ($('desk-sched-enabled')) $('desk-sched-enabled').checked = Boolean(sched.enabled)
+        if ($('desk-sched-catchup')) $('desk-sched-catchup').checked = Boolean(sched.catchUp)
+        if ($('desk-sched-time')) $('desk-sched-time').value = sched.time || '09:00'
+        if ($('desk-sched-jitter')) $('desk-sched-jitter').value = String(sched.jitterMinutes ?? 20)
+        const daysSet = new Set(Array.isArray(sched.days) ? sched.days : [0, 1, 2, 3, 4, 5, 6])
+        document.querySelectorAll('#desk-sched-days .day-pill').forEach(btn => {
+            btn.classList.toggle('active', daysSet.has(Number(btn.dataset.day)))
+        })
+
+        const notif = s.notifications || {}
+        if ($('desk-notif-silent')) $('desk-notif-silent').checked = Boolean(notif.silentMode)
+        if ($('desk-notif-complete')) $('desk-notif-complete').checked = Boolean(notif.onComplete)
+        if ($('desk-notif-error')) $('desk-notif-error').checked = Boolean(notif.onError)
+        if ($('desk-notif-update')) $('desk-notif-update').checked = Boolean(notif.onUpdate)
+
+        renderScheduleBanner()
+    }
+
+    async function saveDesktopPatch(patch, feedbackMessage = null) {
+        if (!desktop) return
+        try {
+            const res = await desktop.saveDesktopSettings(patch)
+            if (res?.settings) {
+                state.desktopSettings = res.settings
+                state.goal = res.settings.goal || state.goal
+            }
+            if (res?.scheduleState) {
+                state.scheduleState = res.scheduleState
+            }
+            populateDesktopSettingsForm()
+            renderHeroAndStatus()
+            if (feedbackMessage) toast(feedbackMessage, 'ok')
+        } catch (err) {
+            toast(`Falha ao salvar preferência: ${err.message}`, 'err')
+        }
+    }
+
+    function openBackupModal(mode) {
+        state.backupMode = mode
+        const isExport = mode === 'export'
+        $('backup-modal-title').textContent = isExport ? 'Exportar backup criptografado' : 'Importar backup (.lumina)'
+        $('backup-modal-sub').innerHTML = isExport
+            ? 'Defina uma senha para proteger seu arquivo <code>.lumina</code> com criptografia AES-256-GCM.'
+            : 'Informe a senha usada ao criar o arquivo <code>.lumina</code>. Um backup automático dos dados atuais será criado antes.'
+        $('btn-backup-confirm').textContent = isExport
+            ? 'Escolher destino e exportar'
+            : 'Selecionar arquivo e restaurar'
+        $('backup-password-input').value = ''
+        $('backup-modal').classList.remove('hidden')
+        $('backup-password-input').focus()
+    }
+
+    function closeBackupModal() {
+        state.backupMode = null
+        $('backup-modal')?.classList.add('hidden')
+        if ($('backup-password-input')) $('backup-password-input').value = ''
+    }
+
+    async function submitBackupForm(event) {
+        event.preventDefault()
+        if (!desktop || !state.backupMode) return
+        const password = $('backup-password-input').value
+        if (!password || (state.backupMode === 'export' && password.length < 4)) {
+            toast('Use uma senha com pelo menos 4 caracteres.', 'err')
+            return
+        }
+        const mode = state.backupMode
+        const btn = $('btn-backup-confirm')
+        btn.disabled = true
+        try {
+            const result =
+                mode === 'export' ? await desktop.exportBackup(password) : await desktop.importBackup(password)
+            if (result?.canceled) return
+            if (!result?.ok) {
+                toast(result?.error || 'Não foi possível concluir a operação de backup.', 'err')
+                return
+            }
+            closeBackupModal()
+            if (mode === 'export') {
+                toast(`Backup criptografado salvo (${result.fileCount} arquivo(s))!`, 'ok')
+            } else {
+                toast(`Backup restaurado (${result.restored.length} arquivo(s))! Recarregando dados…`, 'ok')
+                await handleAfterDataRestore()
+            }
+        } catch (err) {
+            toast(err.message, 'err')
+        } finally {
+            btn.disabled = false
+        }
+    }
+
+    async function handleAfterDataRestore() {
+        if (desktop) {
+            const [settings, sched] = await Promise.all([desktop.getDesktopSettings(), desktop.getScheduleState()])
+            if (settings) {
+                state.desktopSettings = settings
+                if (settings.goal) state.goal = settings.goal
+            }
+            if (sched) state.scheduleState = sched
+            populateDesktopSettingsForm()
+            populateGoalForm()
+        }
+        await Promise.all([refreshData(), loadConfig()])
+        connectEvents()
     }
 
     function wireEvents() {
@@ -1332,6 +2157,7 @@
         })
 
         $('btn-start-all').addEventListener('click', () => startRun({}))
+        $('btn-retry-pending')?.addEventListener('click', retryPendingAccounts)
         $('btn-restart').addEventListener('click', restartRun)
         $('btn-stop').addEventListener('click', stopRun)
         $('btn-kill-browsers').addEventListener('click', killBrowsers)
@@ -1339,6 +2165,12 @@
         $('btn-refresh-sessions').addEventListener('click', refreshData)
         $('btn-refresh-history').addEventListener('click', refreshData)
         $('btn-regen-all').addEventListener('click', () => regenerateSessions({}))
+
+        $('btn-edit-goal')?.addEventListener('click', () => {
+            selectTab('settings')
+            $('goal-name-input')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            $('goal-name-input')?.focus()
+        })
 
         $('btn-quick-redeem').addEventListener('click', () => {
             const target = firstAvailableSession()
@@ -1359,6 +2191,143 @@
         $('btn-config-save').addEventListener('click', saveConfig)
         $('btn-config-reload').addEventListener('click', loadConfig)
         $('btn-config-sync').addEventListener('click', syncConfig)
+
+        document.querySelectorAll('[data-webhook-test]').forEach(btn => {
+            btn.addEventListener('click', () => testWebhook(btn.dataset.webhookTest, btn))
+        })
+
+        // Goal presets & save
+        document.querySelectorAll('[data-goal-preset-pts]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if ($('goal-name-input')) $('goal-name-input').value = btn.dataset.goalPresetName || 'Gift Card'
+                if ($('goal-points-input')) $('goal-points-input').value = btn.dataset.goalPresetPts || '5000'
+            })
+        })
+        $('btn-save-goal')?.addEventListener('click', saveGoalSettings)
+
+        // Analytics controls
+        document.querySelectorAll('[data-analytics-days]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('[data-analytics-days]').forEach(b => b.classList.remove('active'))
+                btn.classList.add('active')
+                state.analyticsDays = Number(btn.dataset.analyticsDays) || 7
+                renderAnalytics()
+            })
+        })
+        $('analytics-account-filter')?.addEventListener('change', event => {
+            state.analyticsAccount = event.target.value || 'all'
+            renderAnalytics()
+        })
+
+        // Account Detail modal actions
+        $('btn-detail-close')?.addEventListener('click', closeAccountDetailModal)
+        $('btn-detail-run')?.addEventListener('click', () => {
+            const acc = state.accounts.find(a => a.email === state.detailAccountEmail)
+            if (!acc) return
+            closeAccountDetailModal()
+            startRun({ accountIndex: acc.index })
+        })
+        $('btn-detail-login')?.addEventListener('click', () => {
+            const email = state.detailAccountEmail
+            if (!email) return
+            closeAccountDetailModal()
+            startManualLogin(email, 'both')
+        })
+        $('btn-detail-redeem')?.addEventListener('click', () => {
+            const email = state.detailAccountEmail
+            if (!email) return
+            const hasDesk = state.sessions.some(
+                s => s.email.toLowerCase() === email.toLowerCase() && s.platform === 'desktop' && s.hasStorageState
+            )
+            closeAccountDetailModal()
+            openSavedSession(email, hasDesk ? 'desktop' : 'mobile')
+        })
+
+        // Backup modal
+        $('btn-backup-export')?.addEventListener('click', () => openBackupModal('export'))
+        $('btn-backup-import')?.addEventListener('click', () => openBackupModal('import'))
+        $('btn-backup-cancel')?.addEventListener('click', closeBackupModal)
+        $('backup-form')?.addEventListener('submit', submitBackupForm)
+        $('btn-backup-import-folder')?.addEventListener('click', async () => {
+            if (!desktop) return
+            const btn = $('btn-backup-import-folder')
+            btn.disabled = true
+            try {
+                const result = await desktop.importFromFolder()
+                if (result?.canceled) return
+                if (!result?.ok) {
+                    toast(result?.error || 'Não foi possível importar da pasta selecionada.', 'err')
+                    return
+                }
+                toast(`Dados migrados (${result.restored.join(', ')})!`, 'ok')
+                await handleAfterDataRestore()
+            } catch (err) {
+                toast(err.message, 'err')
+            } finally {
+                btn.disabled = false
+            }
+        })
+
+        // Desktop automation & notifications live auto-save
+        $('desk-close-tray')?.addEventListener('change', e =>
+            saveDesktopPatch({ closeToTray: e.target.checked }, 'Preferência da bandeja salva.')
+        )
+        $('desk-launch-login')?.addEventListener('change', e =>
+            saveDesktopPatch({ launchAtLogin: e.target.checked }, 'Inicialização com o Windows atualizada.')
+        )
+        $('desk-prevent-sleep')?.addEventListener('change', e =>
+            saveDesktopPatch({ preventSleepWhileRunning: e.target.checked }, 'Controle de suspensão atualizado.')
+        )
+        $('desk-sched-enabled')?.addEventListener('change', e =>
+            saveDesktopPatch(
+                { schedule: { enabled: e.target.checked } },
+                e.target.checked ? 'Agendador automático ativado!' : 'Agendador automático desativado.'
+            )
+        )
+        $('desk-sched-catchup')?.addEventListener('change', e =>
+            saveDesktopPatch({ schedule: { catchUp: e.target.checked } }, 'Catch-up atualizado.')
+        )
+        $('desk-sched-time')?.addEventListener('change', e =>
+            saveDesktopPatch({ schedule: { time: e.target.value } }, 'Horário do agendador atualizado.')
+        )
+        $('desk-sched-jitter')?.addEventListener('change', e =>
+            saveDesktopPatch(
+                { schedule: { jitterMinutes: parseInt(e.target.value, 10) || 0 } },
+                'Variação aleatória atualizada.'
+            )
+        )
+        document.querySelectorAll('#desk-sched-days .day-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+                btn.classList.toggle('active')
+                const days = [...document.querySelectorAll('#desk-sched-days .day-pill.active')].map(b =>
+                    Number(b.dataset.day)
+                )
+                if (!days.length) {
+                    btn.classList.add('active')
+                    toast('Mantenha pelo menos um dia selecionado.', 'err')
+                    return
+                }
+                saveDesktopPatch({ schedule: { days } })
+            })
+        })
+        $('desk-notif-silent')?.addEventListener('change', e =>
+            saveDesktopPatch({ notifications: { silentMode: e.target.checked } }, 'Modo silencioso atualizado.')
+        )
+        $('desk-notif-complete')?.addEventListener('change', e =>
+            saveDesktopPatch({ notifications: { onComplete: e.target.checked } })
+        )
+        $('desk-notif-error')?.addEventListener('change', e =>
+            saveDesktopPatch({ notifications: { onError: e.target.checked } })
+        )
+        $('desk-notif-update')?.addEventListener('change', e =>
+            saveDesktopPatch({ notifications: { onUpdate: e.target.checked } })
+        )
+        $('btn-test-win-notify')?.addEventListener('click', async () => {
+            if (!desktop) return
+            const res = await desktop.sendTestNotification()
+            if (res?.ok) toast('Notificação enviada para o Windows!', 'ok')
+            else toast('Notificações do sistema não estão disponíveis neste ambiente.', 'err')
+        })
 
         document.querySelectorAll('.filter-chip[data-level]').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -1403,6 +2372,8 @@
                 closeAccountModal()
                 closeDeleteAccountModal()
                 closeTokenModal()
+                closeAccountDetailModal()
+                closeBackupModal()
             }
         })
     }
@@ -1546,6 +2517,16 @@
         })
 
         desktop.onMaximizedChange(syncMaximized)
+        desktop.onNavigateTab(tab => {
+            if (typeof tab === 'string') selectTab(tab)
+        })
+        desktop.onScheduleState(sched => {
+            state.scheduleState = sched
+            renderScheduleBanner()
+        })
+        desktop.onDataRestored(() => {
+            void handleAfterDataRestore()
+        })
         desktop.onUpdateStatus(info => {
             const prev = currentUpdateState?.status
             renderDesktopUpdateState(info)
@@ -1556,12 +2537,14 @@
         desktop.onBrowserSetup(renderBrowserSetup)
 
         try {
-            const [appInfo, managedToken, isMax, initialUpdate, browserStatus] = await Promise.all([
+            const [appInfo, managedToken, isMax, initialUpdate, browserStatus, settings, sched] = await Promise.all([
                 desktop.getAppInfo(),
                 desktop.getApiToken(),
                 desktop.isMaximized(),
                 desktop.getUpdateState(),
-                desktop.getBrowserStatus()
+                desktop.getBrowserStatus(),
+                desktop.getDesktopSettings(),
+                desktop.getScheduleState()
             ])
             if (appInfo?.version && $('tb-version')) {
                 $('tb-version').textContent = `v${appInfo.version}`
@@ -1569,6 +2552,15 @@
             if (managedToken) {
                 state.token = managedToken
             }
+            if (settings) {
+                state.desktopSettings = settings
+                if (settings.goal) state.goal = settings.goal
+            }
+            if (sched) {
+                state.scheduleState = sched
+            }
+            populateDesktopSettingsForm()
+            populateGoalForm()
             syncMaximized(isMax)
             renderDesktopUpdateState(initialUpdate)
             if (browserStatus && !browserStatus.installed) {
@@ -1583,6 +2575,7 @@
 
     async function bootstrap() {
         await initDesktopShell()
+        populateGoalForm()
         await Promise.all([refreshData(), loadConfig()])
         connectEvents()
     }

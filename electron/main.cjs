@@ -6,12 +6,37 @@ const net = require('node:net')
 const http = require('node:http')
 const crypto = require('node:crypto')
 const { spawn } = require('node:child_process')
-const { app, BrowserWindow, Tray, Menu, ipcMain, shell, dialog, nativeImage, screen } = require('electron')
+const {
+    app,
+    BrowserWindow,
+    Tray,
+    Menu,
+    Notification,
+    ipcMain,
+    shell,
+    dialog,
+    nativeImage,
+    screen,
+    powerSaveBlocker,
+    powerMonitor
+} = require('electron')
+
+const { loadDesktopSettings, writeDesktopSettings, sanitizeSettings } = require('./desktopSettings.cjs')
+const { createScheduler } = require('./scheduler.cjs')
+const {
+    decryptBackupPayload,
+    exportEncryptedBackup,
+    importEncryptedBackup,
+    inspectFolderForImport,
+    importFromLocalFolder
+} = require('./backup.cjs')
 
 const APP_ROOT = path.resolve(__dirname, '..')
+const APP_TITLE = 'Lumina'
 const API_HOST = '127.0.0.1'
 const PREFERRED_PORT = 3010
 const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
+const START_HIDDEN = process.argv.includes('--hidden')
 
 const singleInstanceLock = app.requestSingleInstanceLock()
 if (!singleInstanceLock) {
@@ -29,6 +54,15 @@ let apiShuttingDown = false
 let browserInstallChild = null
 let updateInterval = null
 let windowStateTimer = null
+let desktopSettings = null
+let scheduler = null
+let sseRequest = null
+let sseReconnectTimer = null
+let powerBlockerId = null
+let lastBotState = 'idle'
+let lastRunSummaryNotifiedId = null
+let lastCriticalNotifyAt = 0
+let latestRunProgress = { state: 'idle', gained: 0, ratio: -1 }
 
 let updateState = {
     status: 'idle',
@@ -60,6 +94,35 @@ function resolveDataDir() {
     return app.isPackaged ? app.getPath('userData') : APP_ROOT
 }
 
+function migrateLegacyAppDataIfNeeded(targetDir) {
+    if (!app.isPackaged || process.env.REWARDS_DATA_DIR) return
+    const legacyDir = path.join(app.getPath('appData'), 'Microsoft Rewards')
+    if (path.resolve(legacyDir).toLowerCase() === path.resolve(targetDir).toLowerCase()) return
+    if (!fs.existsSync(legacyDir)) return
+
+    const hasOwnData = fs.existsSync(path.join(targetDir, '.env')) || fs.existsSync(path.join(targetDir, 'config.json'))
+    if (hasOwnData) return
+
+    try {
+        fs.mkdirSync(targetDir, { recursive: true })
+        for (const rel of [
+            '.env',
+            'config.json',
+            path.join('sessions', 'sessions.db'),
+            path.join('config', 'run-history.json')
+        ]) {
+            const src = path.join(legacyDir, rel)
+            const dest = path.join(targetDir, rel)
+            if (fs.existsSync(src) && !fs.existsSync(dest)) {
+                fs.mkdirSync(path.dirname(dest), { recursive: true })
+                fs.copyFileSync(src, dest)
+            }
+        }
+    } catch (error) {
+        console.error('[LUMINA] Legacy data migration skipped:', error)
+    }
+}
+
 function ensureInitialUserFiles(targetDir) {
     fs.mkdirSync(targetDir, { recursive: true })
     const configPath = path.join(targetDir, 'config.json')
@@ -74,9 +137,34 @@ function ensureInitialUserFiles(targetDir) {
                 })
             }
         } catch (error) {
-            console.error('[DESKTOP] Could not initialize default config.json:', error)
+            console.error('[LUMINA] Could not initialize default config.json:', error)
         }
     }
+}
+
+function applyLoginItemSetting(enabled) {
+    if (!app.isPackaged) return
+    try {
+        app.setLoginItemSettings({
+            openAtLogin: Boolean(enabled),
+            path: process.execPath,
+            args: ['--hidden']
+        })
+    } catch (error) {
+        console.error('[LUMINA] Could not apply launchAtLogin:', error)
+    }
+}
+
+function updateDesktopSettings(patch) {
+    const next = sanitizeSettings(patch, desktopSettings)
+    desktopSettings = writeDesktopSettings(dataDir, next)
+    if (patch && typeof patch === 'object' && 'launchAtLogin' in patch) {
+        applyLoginItemSetting(desktopSettings.launchAtLogin)
+    }
+    syncPowerSaveBlocker()
+    scheduler?.refresh()
+    updateTrayMenu()
+    return desktopSettings
 }
 
 function loadWindowState() {
@@ -171,7 +259,50 @@ async function pickFreePort() {
     })
 }
 
+function apiRequest(method, apiPath, bodyObj = null) {
+    return new Promise((resolve, reject) => {
+        const payload = bodyObj !== null ? JSON.stringify(bodyObj) : null
+        const headers = { Authorization: `Bearer ${apiToken}` }
+        if (payload !== null) {
+            headers['Content-Type'] = 'application/json'
+            headers['Content-Length'] = Buffer.byteLength(payload)
+        }
+        const req = http.request(
+            {
+                hostname: API_HOST,
+                port: apiPort,
+                path: apiPath,
+                method,
+                headers,
+                timeout: 8000
+            },
+            res => {
+                let raw = ''
+                res.on('data', chunk => {
+                    raw += String(chunk)
+                })
+                res.once('end', () => {
+                    let parsed
+                    try {
+                        parsed = raw ? JSON.parse(raw) : null
+                    } catch {
+                        parsed = { raw }
+                    }
+                    resolve({ status: res.statusCode ?? 0, data: parsed })
+                })
+            }
+        )
+        req.once('error', reject)
+        req.once('timeout', () => {
+            req.destroy(new Error('Internal Control API request timed out'))
+        })
+        if (payload !== null) req.write(payload)
+        req.end()
+    })
+}
+
 function startApiServer(port, token) {
+    apiShuttingDown = false
     return new Promise((resolve, reject) => {
         const serverScript = path.join(APP_ROOT, 'dist', 'control-api', 'server.js')
         if (!fs.existsSync(serverScript)) {
@@ -189,7 +320,8 @@ function startApiServer(port, token) {
                 API_PORT: String(port),
                 API_TOKEN: token,
                 API_CORS_ORIGIN: `http://${API_HOST}:${port}`,
-                API_ALLOW_CONFIG_WRITE: 'true'
+                API_ALLOW_CONFIG_WRITE: 'true',
+                API_RUN_HISTORY: '100'
             },
             stdio: ['ignore', 'pipe', 'pipe'],
             windowsHide: true
@@ -233,13 +365,10 @@ function startApiServer(port, token) {
         })
 
         child.stderr.on('data', chunk => {
-            const text = String(chunk)
-            stderrBuffer = (stderrBuffer + text).slice(-4000)
+            stderrBuffer = (stderrBuffer + String(chunk)).slice(-4000)
         })
 
-        child.once('error', error => {
-            finish(error)
-        })
+        child.once('error', error => finish(error))
 
         child.once('exit', (code, signal) => {
             if (apiChild === child) apiChild = null
@@ -254,41 +383,25 @@ function startApiServer(port, token) {
     })
 }
 
-function requestApiShutdown() {
-    return new Promise(resolve => {
-        if (!apiPort || !apiToken) {
-            resolve()
-            return
+function disconnectApiEventStream() {
+    if (sseReconnectTimer) {
+        clearTimeout(sseReconnectTimer)
+        sseReconnectTimer = null
+    }
+    if (sseRequest) {
+        try {
+            sseRequest.destroy()
+        } catch {
+            // Ignore
         }
-        const req = http.request(
-            {
-                hostname: API_HOST,
-                port: apiPort,
-                path: '/shutdown',
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${apiToken}`,
-                    'Content-Type': 'application/json'
-                },
-                timeout: 2500
-            },
-            res => {
-                res.resume()
-                res.once('end', resolve)
-            }
-        )
-        req.once('error', resolve)
-        req.once('timeout', () => {
-            req.destroy()
-            resolve()
-        })
-        req.end('{}')
-    })
+        sseRequest = null
+    }
 }
 
 async function stopApiServer() {
     if (apiShuttingDown) return
     apiShuttingDown = true
+    disconnectApiEventStream()
 
     if (browserInstallChild && browserInstallChild.exitCode === null) {
         try {
@@ -302,7 +415,11 @@ async function stopApiServer() {
     const child = apiChild
     if (!child || child.exitCode !== null) return
 
-    await requestApiShutdown()
+    try {
+        await apiRequest('POST', '/shutdown', {})
+    } catch {
+        // Fallback to process signals below
+    }
 
     await new Promise(resolve => {
         if (child.exitCode !== null) {
@@ -338,16 +455,279 @@ async function stopApiServer() {
     })
 }
 
+async function restartApiServer() {
+    await stopApiServer()
+    apiShuttingDown = false
+    ensureInitialUserFiles(dataDir)
+    await startApiServer(apiPort, apiToken)
+    connectApiEventStream()
+}
+
 function emitToRenderer(channel, payload) {
     if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
         mainWindow.webContents.send(channel, payload)
     }
 }
 
+function showWindowsNotification({ title, body, kind = 'info', tab = 'overview', force = false }) {
+    if (!Notification.isSupported()) return false
+    const prefs = desktopSettings?.notifications ?? {
+        silentMode: false,
+        onComplete: true,
+        onError: true,
+        onUpdate: true
+    }
+
+    if (!force) {
+        if (kind === 'error' && !prefs.onError) return false
+        if (kind === 'complete' && (prefs.silentMode || !prefs.onComplete)) return false
+        if (kind === 'update' && (prefs.silentMode || !prefs.onUpdate)) return false
+        if (kind === 'info' && prefs.silentMode) return false
+    }
+
+    try {
+        const iconFile = getIconPath('icon.png') ?? getIconPath('icon.ico')
+        const notif = new Notification({
+            title: title || APP_TITLE,
+            body: body || '',
+            icon: iconFile ?? undefined,
+            silent: false
+        })
+        notif.on('click', () => {
+            showMainWindow()
+            if (tab) emitToRenderer('desktop:navigate-tab', tab)
+        })
+        notif.show()
+        return true
+    } catch {
+        return false
+    }
+}
+
+function syncPowerSaveBlocker() {
+    const active = lastBotState === 'running' || lastBotState === 'starting'
+    const shouldBlock = active && desktopSettings?.preventSleepWhileRunning !== false
+
+    if (shouldBlock && powerBlockerId === null) {
+        try {
+            powerBlockerId = powerSaveBlocker.start('prevent-app-suspension')
+        } catch {
+            powerBlockerId = null
+        }
+    } else if (!shouldBlock && powerBlockerId !== null) {
+        try {
+            if (powerSaveBlocker.isStarted(powerBlockerId)) {
+                powerSaveBlocker.stop(powerBlockerId)
+            }
+        } catch {
+            // Ignore
+        }
+        powerBlockerId = null
+    }
+}
+
+function syncTaskbarProgress(statusPayload) {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    const state = statusPayload?.state ?? 'idle'
+    if (state === 'idle') {
+        latestRunProgress = { state: 'idle', gained: 0, ratio: -1 }
+        mainWindow.setProgressBar(-1)
+        return
+    }
+    if (state === 'stopping') {
+        latestRunProgress = { ...latestRunProgress, state: 'stopping' }
+        mainWindow.setProgressBar(0.5, { mode: 'paused' })
+        return
+    }
+
+    const accounts = Array.isArray(statusPayload?.run?.accounts) ? statusPayload.run.accounts : []
+    const total = accounts.length
+    const finished = accounts.filter(
+        a => a.status === 'completed' || a.status === 'failed' || a.status === 'skipped'
+    ).length
+    const gained = Number(statusPayload?.run?.collected ?? 0)
+
+    if (total > 0 && finished > 0) {
+        const ratio = Math.max(0.06, Math.min(0.98, finished / total))
+        latestRunProgress = { state, gained, ratio }
+        mainWindow.setProgressBar(ratio, { mode: 'normal' })
+    } else {
+        latestRunProgress = { state, gained, ratio: 2 }
+        mainWindow.setProgressBar(2, { mode: 'indeterminate' })
+    }
+}
+
+function handleRunCompletionNotification(statusPayload) {
+    const run = statusPayload?.run
+    const runId = statusPayload?.runId ?? run?.runId ?? null
+    if (!run || !runId || runId === lastRunSummaryNotifiedId) return
+    const operation = run.operation ?? 'rewards'
+    if (operation !== 'rewards') return
+
+    lastRunSummaryNotifiedId = runId
+    const accounts = Array.isArray(run.accounts) ? run.accounts : []
+    const failedCount = accounts.filter(a => a.success === false || a.status === 'failed').length
+    const totalCount = accounts.length
+    const okCount = Math.max(0, totalCount - failedCount)
+    const gained = Number(run.collected ?? 0)
+    const gainedText = gained > 0 ? `+${gained.toLocaleString('pt-BR')} pts ganhos` : '0 pts novos'
+
+    if (failedCount > 0) {
+        showWindowsNotification({
+            title: `${APP_TITLE} — Coleta finalizada com alertas`,
+            body: `${gainedText} · ${okCount}/${totalCount} contas OK (${failedCount} com falha).`,
+            kind: 'error',
+            tab: 'overview'
+        })
+    } else {
+        showWindowsNotification({
+            title: `${APP_TITLE} — Coleta concluída`,
+            body: `${gainedText}${totalCount ? ` · ${okCount}/${totalCount} conta${totalCount > 1 ? 's' : ''} concluída${totalCount > 1 ? 's' : ''}` : ''}.`,
+            kind: 'complete',
+            tab: 'overview'
+        })
+    }
+}
+
+function handleCriticalLogLine(entry) {
+    if (!entry) return
+    const msg = String(entry.message ?? entry.raw ?? '')
+    const level = String(entry.level ?? '').toLowerCase()
+    const isActionNeeded =
+        /Fraud_UserWarning|BotScore|account locked|suspended|captcha|select number|two-factor|2FA|manual login|expired session|login failed/i.test(
+            msg
+        )
+    if (!isActionNeeded && level !== 'error') return
+    if (!isActionNeeded) return
+
+    const now = Date.now()
+    if (now - lastCriticalNotifyAt < 45000) return
+    lastCriticalNotifyAt = now
+
+    showWindowsNotification({
+        title: `${APP_TITLE} — Atenção necessária`,
+        body: msg.slice(0, 140),
+        kind: 'error',
+        tab: 'logs'
+    })
+}
+
+function processSseEvent(eventName, dataText) {
+    if (!dataText) return
+    let data
+    try {
+        data = JSON.parse(dataText)
+    } catch {
+        return
+    }
+
+    if (eventName === 'hello' || eventName === 'status') {
+        const statusObj = data?.status && typeof data.status === 'object' ? data.status : data
+        const nextState = statusObj?.state ?? lastBotState
+        const wasRunning = lastBotState === 'running' || lastBotState === 'starting' || lastBotState === 'stopping'
+
+        if (statusObj && typeof statusObj === 'object') {
+            syncTaskbarProgress(statusObj)
+        }
+
+        if (wasRunning && nextState === 'idle') {
+            handleRunCompletionNotification(statusObj)
+            scheduler?.refresh()
+        }
+
+        lastBotState = nextState
+        syncPowerSaveBlocker()
+        updateTrayMenu()
+    } else if (eventName === 'exit') {
+        void apiRequest('GET', '/status')
+            .then(res => {
+                if (res.status === 200 && res.data) {
+                    syncTaskbarProgress(res.data)
+                    handleRunCompletionNotification(res.data)
+                    lastBotState = res.data.state ?? 'idle'
+                    syncPowerSaveBlocker()
+                    scheduler?.refresh()
+                    updateTrayMenu()
+                }
+            })
+            .catch(() => {})
+    } else if (eventName === 'log') {
+        handleCriticalLogLine(data)
+    }
+}
+
+function connectApiEventStream() {
+    disconnectApiEventStream()
+    if (isQuitting || apiShuttingDown || !apiPort || !apiToken) return
+
+    const req = http.get(
+        {
+            hostname: API_HOST,
+            port: apiPort,
+            path: `/events?token=${encodeURIComponent(apiToken)}`,
+            headers: { Accept: 'text/event-stream' }
+        },
+        res => {
+            if (res.statusCode !== 200) {
+                res.resume()
+                scheduleSseReconnect()
+                return
+            }
+            let buffer = ''
+            let currentEvent = 'message'
+            let dataLines = []
+
+            res.on('data', chunk => {
+                buffer += String(chunk)
+                const lines = buffer.split(/\r?\n/)
+                buffer = lines.pop() ?? ''
+                for (const line of lines) {
+                    if (line === '') {
+                        if (dataLines.length) {
+                            processSseEvent(currentEvent, dataLines.join('\n'))
+                        }
+                        currentEvent = 'message'
+                        dataLines = []
+                    } else if (line.startsWith('event:')) {
+                        currentEvent = line.slice(6).trim()
+                    } else if (line.startsWith('data:')) {
+                        dataLines.push(line.slice(5).trim())
+                    }
+                }
+            })
+
+            res.once('end', () => scheduleSseReconnect())
+            res.once('error', () => scheduleSseReconnect())
+        }
+    )
+
+    sseRequest = req
+    req.once('error', () => scheduleSseReconnect())
+}
+
+function scheduleSseReconnect() {
+    if (isQuitting || apiShuttingDown || sseReconnectTimer) return
+    sseReconnectTimer = setTimeout(() => {
+        sseReconnectTimer = null
+        connectApiEventStream()
+    }, 3000)
+    sseReconnectTimer.unref()
+}
+
 function setUpdateState(patch) {
+    const prevStatus = updateState.status
     updateState = { ...updateState, ...patch, currentVersion: app.getVersion() }
     emitToRenderer('desktop:update-status', updateState)
     updateTrayMenu()
+
+    if (updateState.status === 'downloaded' && prevStatus !== 'downloaded') {
+        showWindowsNotification({
+            title: `${APP_TITLE} — Atualização v${updateState.availableVersion ?? ''} pronta`,
+            body: 'Clique aqui ou na barra superior do Lumina para reiniciar e instalar.',
+            kind: 'update',
+            tab: 'overview'
+        })
+    }
 }
 
 function detectBrowserInstallation() {
@@ -599,6 +979,7 @@ async function installDownloadedUpdate() {
         return { ok: false, reason: 'no-update-ready' }
     }
     isQuitting = true
+    scheduler?.stop()
     if (updateInterval) clearInterval(updateInterval)
     if (tray) {
         tray.destroy()
@@ -616,16 +997,57 @@ function showMainWindow() {
     mainWindow.focus()
 }
 
+function hideWindowToTray({ notifyIfFirst = false } = {}) {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    saveWindowState()
+    mainWindow.hide()
+    if (notifyIfFirst && desktopSettings && !desktopSettings.minimizeNoticeShown) {
+        updateDesktopSettings({ minimizeNoticeShown: true })
+        showWindowsNotification({
+            title: `${APP_TITLE} continua em segundo plano`,
+            body: 'Clique no ícone na bandeja do sistema para reabrir ou encerrar o app.',
+            kind: 'info',
+            force: true
+        })
+    }
+}
+
 function updateTrayMenu() {
     if (!tray) return
+    const isRunning = lastBotState === 'running' || lastBotState === 'starting'
+    const schedState = scheduler?.getState()
+    const statusLine = isRunning
+        ? `Executando coleta${latestRunProgress.gained > 0 ? ` (+${latestRunProgress.gained} pts)` : '…'}`
+        : schedState?.enabled
+          ? `Próxima coleta: ${schedState.nextRunLabel}`
+          : 'Pronto'
+
+    tray.setToolTip(`${APP_TITLE} v${app.getVersion()} — ${statusLine}`)
+
     const updateLabel =
         updateState.status === 'downloaded'
             ? `Instalar atualização v${updateState.availableVersion}`
             : 'Verificar atualizações'
+
     const menu = Menu.buildFromTemplate([
         {
-            label: 'Abrir Microsoft Rewards',
+            label: `${APP_TITLE} · ${statusLine}`,
+            enabled: false
+        },
+        { type: 'separator' },
+        {
+            label: 'Abrir painel',
             click: () => showMainWindow()
+        },
+        {
+            label: isRunning ? 'Parar coleta' : 'Iniciar coleta agora',
+            click: () => {
+                if (isRunning) {
+                    void apiRequest('POST', '/stop', {}).catch(() => {})
+                } else {
+                    void apiRequest('POST', '/start', {}).catch(() => {})
+                }
+            }
         },
         {
             label: 'Abrir pasta de dados',
@@ -644,7 +1066,7 @@ function updateTrayMenu() {
         },
         { type: 'separator' },
         {
-            label: 'Sair',
+            label: 'Sair do Lumina',
             click: () => {
                 isQuitting = true
                 app.quit()
@@ -659,7 +1081,7 @@ function createTray() {
     if (!iconFile) return
     const image = nativeImage.createFromPath(iconFile)
     tray = new Tray(image)
-    tray.setToolTip(`Microsoft Rewards v${app.getVersion()}`)
+    tray.setToolTip(`${APP_TITLE} v${app.getVersion()}`)
     tray.on('click', () => showMainWindow())
     tray.on('double-click', () => showMainWindow())
     updateTrayMenu()
@@ -679,7 +1101,7 @@ function createMainWindow(uiUrl) {
         frame: false,
         show: false,
         backgroundColor: '#050609',
-        title: 'Microsoft Rewards',
+        title: APP_TITLE,
         icon: iconFile ?? undefined,
         webPreferences: {
             preload: path.join(__dirname, 'preload.cjs'),
@@ -692,16 +1114,19 @@ function createMainWindow(uiUrl) {
 
     Menu.setApplicationMenu(null)
 
-    if (saved.maximized) {
+    if (saved.maximized && !START_HIDDEN) {
         mainWindow.maximize()
     }
 
     mainWindow.once('ready-to-show', () => {
         if (!mainWindow || mainWindow.isDestroyed()) return
-        mainWindow.show()
-        mainWindow.focus()
+        if (!START_HIDDEN) {
+            mainWindow.show()
+            mainWindow.focus()
+        }
         emitToRenderer('desktop:maximized', mainWindow.isMaximized())
         emitToRenderer('desktop:update-status', updateState)
+        if (scheduler) emitToRenderer('desktop:schedule-state', scheduler.getState())
     })
 
     const pushMaxState = () => {
@@ -715,8 +1140,14 @@ function createMainWindow(uiUrl) {
     mainWindow.on('resize', scheduleSaveWindowState)
     mainWindow.on('move', scheduleSaveWindowState)
 
-    mainWindow.on('close', () => {
+    mainWindow.on('close', event => {
         saveWindowState()
+        if (!isQuitting && desktopSettings?.closeToTray && tray) {
+            event.preventDefault()
+            hideWindowToTray({ notifyIfFirst: true })
+        } else {
+            isQuitting = true
+        }
     })
 
     mainWindow.on('closed', () => {
@@ -745,7 +1176,7 @@ function createMainWindow(uiUrl) {
 
 function registerIpcHandlers() {
     ipcMain.handle('desktop:get-app-info', () => ({
-        name: app.getName(),
+        name: APP_TITLE,
         version: app.getVersion(),
         isPackaged: app.isPackaged,
         dataDir,
@@ -766,16 +1197,25 @@ function registerIpcHandlers() {
     })
 
     ipcMain.handle('desktop:window-close', () => {
+        if (desktopSettings?.closeToTray && tray) {
+            hideWindowToTray({ notifyIfFirst: true })
+            return { action: 'tray' }
+        }
         isQuitting = true
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close()
         app.quit()
+        return { action: 'quit' }
+    })
+
+    ipcMain.handle('desktop:quit', () => {
+        isQuitting = true
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close()
+        app.quit()
+        return { ok: true }
     })
 
     ipcMain.handle('desktop:window-hide-to-tray', () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-            saveWindowState()
-            mainWindow.hide()
-        }
+        hideWindowToTray({ notifyIfFirst: false })
     })
 
     ipcMain.handle('desktop:window-is-maximized', () => {
@@ -793,6 +1233,132 @@ function registerIpcHandlers() {
             return true
         }
         return false
+    })
+
+    ipcMain.handle('desktop:settings-get', () => desktopSettings)
+
+    ipcMain.handle('desktop:settings-save', (_event, patch) => {
+        const updated = updateDesktopSettings(patch)
+        return {
+            settings: updated,
+            scheduleState: scheduler ? scheduler.getState() : null
+        }
+    })
+
+    ipcMain.handle('desktop:schedule-get', () => (scheduler ? scheduler.getState() : null))
+
+    ipcMain.handle('desktop:notify-test', () => {
+        const shown = showWindowsNotification({
+            title: `${APP_TITLE} — Teste de notificação`,
+            body: 'Notificações nativas do Windows estão funcionando perfeitamente!',
+            kind: 'info',
+            force: true
+        })
+        return { ok: shown }
+    })
+
+    ipcMain.handle('desktop:backup-export', async (_event, { password } = {}) => {
+        if (typeof password !== 'string' || password.length < 4) {
+            return { ok: false, error: 'Informe uma senha com pelo menos 4 caracteres.' }
+        }
+        const dateStamp = new Date().toISOString().slice(0, 10)
+        const result = await dialog.showSaveDialog(mainWindow ?? undefined, {
+            title: `${APP_TITLE} — Exportar backup criptografado`,
+            defaultPath: path.join(app.getPath('documents'), `Lumina-Backup-${dateStamp}.lumina`),
+            filters: [{ name: 'Backup criptografado do Lumina', extensions: ['lumina'] }]
+        })
+        if (result.canceled || !result.filePath) {
+            return { ok: false, canceled: true }
+        }
+        try {
+            const exported = exportEncryptedBackup({
+                dataDir,
+                appRoot: APP_ROOT,
+                appVersion: app.getVersion(),
+                password,
+                outputPath: result.filePath
+            })
+            return { ok: true, ...exported }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    })
+
+    ipcMain.handle('desktop:backup-import', async (_event, { password } = {}) => {
+        if (typeof password !== 'string' || !password.length) {
+            return { ok: false, error: 'Informe a senha do arquivo de backup.' }
+        }
+        if (lastBotState !== 'idle') {
+            return { ok: false, error: 'Pare a coleta ativa antes de restaurar um backup.' }
+        }
+        const picked = await dialog.showOpenDialog(mainWindow ?? undefined, {
+            title: `${APP_TITLE} — Selecionar backup (.lumina)`,
+            properties: ['openFile'],
+            filters: [{ name: 'Backup criptografado do Lumina', extensions: ['lumina'] }]
+        })
+        if (picked.canceled || !picked.filePaths?.length) {
+            return { ok: false, canceled: true }
+        }
+        const inputPath = picked.filePaths[0]
+        try {
+            // Verify password and integrity before stopping the embedded API
+            decryptBackupPayload(fs.readFileSync(inputPath), password)
+
+            await stopApiServer()
+            try {
+                const imported = importEncryptedBackup({ dataDir, inputPath, password })
+                desktopSettings = loadDesktopSettings(dataDir)
+                applyLoginItemSetting(desktopSettings.launchAtLogin)
+                await restartApiServer()
+                scheduler?.refresh()
+                updateTrayMenu()
+                emitToRenderer('desktop:data-restored', imported)
+                return { ok: true, ...imported }
+            } catch (err) {
+                await restartApiServer()
+                throw err
+            }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+    })
+
+    ipcMain.handle('desktop:backup-import-folder', async () => {
+        if (lastBotState !== 'idle') {
+            return { ok: false, error: 'Pare a coleta ativa antes de importar dados de outra pasta.' }
+        }
+        const picked = await dialog.showOpenDialog(mainWindow ?? undefined, {
+            title: `${APP_TITLE} — Selecionar pasta com dados (.env, config.json, sessions)`,
+            properties: ['openDirectory']
+        })
+        if (picked.canceled || !picked.filePaths?.length) {
+            return { ok: false, canceled: true }
+        }
+        const folderPath = picked.filePaths[0]
+        const found = inspectFolderForImport(folderPath)
+        if (!found.length) {
+            return {
+                ok: false,
+                error: 'Nenhum arquivo do Microsoft Rewards (.env, config.json, sessions/sessions.db ou config/run-history.json) encontrado nessa pasta.'
+            }
+        }
+        try {
+            await stopApiServer()
+            try {
+                const imported = importFromLocalFolder({ dataDir, appRoot: APP_ROOT, folderPath })
+                desktopSettings = loadDesktopSettings(dataDir)
+                await restartApiServer()
+                scheduler?.refresh()
+                updateTrayMenu()
+                emitToRenderer('desktop:data-restored', imported)
+                return { ok: true, ...imported }
+            } catch (err) {
+                await restartApiServer()
+                throw err
+            }
+        } catch (error) {
+            return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
     })
 
     ipcMain.handle('desktop:update-get-state', () => updateState)
@@ -824,7 +1390,16 @@ if (singleInstanceLock) {
         if (apiShuttingDown) return
         event.preventDefault()
         isQuitting = true
+        scheduler?.stop()
         if (updateInterval) clearInterval(updateInterval)
+        if (powerBlockerId !== null) {
+            try {
+                powerSaveBlocker.stop(powerBlockerId)
+            } catch {
+                // Ignore
+            }
+            powerBlockerId = null
+        }
         if (tray) {
             tray.destroy()
             tray = null
@@ -835,30 +1410,63 @@ if (singleInstanceLock) {
     })
 
     app.on('window-all-closed', () => {
-        if (process.platform !== 'darwin') {
-            isQuitting = true
+        if (process.platform !== 'darwin' && isQuitting) {
             app.quit()
         }
     })
 
     app.whenReady()
         .then(async () => {
-            app.setAppUserModelId('com.opaozinh0.microsoft-rewards')
+            app.setAppUserModelId('com.opaozinh0.lumina')
+            app.setName(APP_TITLE)
             dataDir = resolveDataDir()
+            migrateLegacyAppDataIfNeeded(dataDir)
             ensureInitialUserFiles(dataDir)
+            desktopSettings = loadDesktopSettings(dataDir)
 
             apiToken = crypto.randomBytes(32).toString('hex')
             apiPort = await pickFreePort()
             const ready = await startApiServer(apiPort, apiToken)
 
+            scheduler = createScheduler({
+                getSettings: () => desktopSettings,
+                saveSettings: patch => updateDesktopSettings(patch),
+                getDataDir: () => dataDir,
+                isApiIdle: async () => {
+                    try {
+                        const res = await apiRequest('GET', '/status')
+                        return res.status === 200 && res.data?.state === 'idle'
+                    } catch {
+                        return false
+                    }
+                },
+                startRun: async ({ excludedAccountIndexes }) => {
+                    const body =
+                        Array.isArray(excludedAccountIndexes) && excludedAccountIndexes.length
+                            ? { excludedAccountIndexes }
+                            : {}
+                    await apiRequest('POST', '/start', body)
+                },
+                onStateChange: state => {
+                    emitToRenderer('desktop:schedule-state', state)
+                    updateTrayMenu()
+                }
+            })
+
+            powerMonitor.on('resume', () => {
+                scheduler?.markSystemResumed()
+            })
+
             registerIpcHandlers()
             setupAutoUpdater()
             createTray()
             createMainWindow(ready?.uiUrl || `http://${API_HOST}:${apiPort}/ui`)
+            connectApiEventStream()
+            scheduler.start()
         })
         .catch(error => {
             const message = error instanceof Error ? error.message : String(error)
-            dialog.showErrorBox('Microsoft Rewards — Erro ao iniciar', message)
+            dialog.showErrorBox(`${APP_TITLE} — Erro ao iniciar`, message)
             void stopApiServer().finally(() => app.exit(1))
         })
 }
