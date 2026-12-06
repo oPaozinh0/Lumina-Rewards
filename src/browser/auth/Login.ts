@@ -241,10 +241,16 @@ export class Login {
 
     private classifySignInMethod(option: SignInMethodOption): SignInMethodType {
         const signature = option.signature
+        const label = option.label.toLowerCase()
 
-        // Sign in another way - classify method tiles from structural signatures, not translated labels
+        // Sign in another way - prefer structural signatures first, then safe localized label fallbacks
         if (signature.includes('m5.25 4h13.5a3.25') || signature.includes('picker_verify_email')) return 'EMAIL'
-        if (signature.includes('m11.78 10.22a.75')) return 'PASSWORD'
+        if (
+            signature.includes('m11.78 10.22a.75') ||
+            /picker_password|data-value=password\b|data-testid=[^\s]*password(?!less)/i.test(signature)
+        ) {
+            return 'PASSWORD'
+        }
         // Known passkey/security-key SVG signature keeps it out of the Authenticator fallback
         if (/picker_fido|passkey|fido|m18 16\.66a3\.51/.test(signature)) return 'PASSKEY'
         if (/phone[\s_-]*app[\s_-]*otp|\btotp\b/.test(signature)) return 'TOTP'
@@ -255,6 +261,32 @@ export class Login {
             )
         ) {
             return 'AUTHENTICATOR'
+        }
+
+        // Localized label fallbacks when Microsoft updates icon SVG paths
+        if (
+            /\b(?:passkey|windows hello|security key|chave de acesso|chave de seguran[çc]a|clave de acceso|cl[ée] d['’]acc[èe]s|hauptschl[üu]ssel)\b/i.test(
+                label
+            )
+        ) {
+            return 'PASSKEY'
+        }
+        if (
+            !/\bpasswordless\b/i.test(label) &&
+            /(?:\b(?:password|senha|contrase[ñn]a|mot de passe|passwort|kennwort|wachtwoord|has[łl]o|parola)\b|пароль|パスワード|密码|密碼|비밀번호)/i.test(
+                label
+            )
+        ) {
+            return 'PASSWORD'
+        }
+        if (/\bauthenticator\b/i.test(label)) return 'AUTHENTICATOR'
+        if (
+            /[\w.+*-]+@[\w.*-]+\.[a-z]{2,}/i.test(label) ||
+            /\b(?:one[- ]?time code|email a code|send a code|c[óo]digo.*(?:email|e-mail|correo)|(?:email|e-mail|correo).*c[óo]digo)\b/i.test(
+                label
+            )
+        ) {
+            return 'EMAIL'
         }
 
         return 'UNKNOWN'

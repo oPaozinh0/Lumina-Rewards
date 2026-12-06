@@ -30,7 +30,7 @@ export type LoginStateSnapshot = {
 export const LOGIN_SELECTORS = {
     primaryButton: 'button[data-testid="primaryButton"]',
     secondaryButton: 'button[data-testid="secondaryButton"]',
-    footerAction: '[data-testid="viewFooter"] [role="button"]',
+    footerAction: '[data-testid="viewFooter"] :is([role="button"], button)',
     signInTile: '[data-testid="tile"]',
     emailIconOld: 'img[data-testid="accessibleImg"][src*="picker_verify_email"]',
     passwordlessOptionOld: 'img[data-testid="accessibleImg"][src*="picker_remote_ngc"]',
