@@ -630,7 +630,7 @@
                 <p id="account-modal-sub" class="modal-sub">
                     Os dados são salvos localmente no arquivo <code>.env</code> e carregados na hora.
                 </p>
-                <form id="account-form" class="account-form">
+                <form id="account-form" class="account-form" autocomplete="off">
                     <div class="form-grid">
                         <div class="field-stack span-2">
                             <label for="acc-email">E-mail Microsoft *</label>
@@ -667,10 +667,11 @@
                             <label for="acc-totp">Segredo TOTP 2FA (opcional)</label>
                             <input
                                 id="acc-totp"
-                                class="glass-input"
-                                type="password"
+                                class="glass-input secret-mask"
+                                type="text"
                                 placeholder="Chave Base32 do Authenticator"
                                 autocomplete="off"
+                                spellcheck="false"
                             />
                             <span id="acc-totp-hint" class="field-hint"
                                 >Usado para gerar códigos 2FA automaticamente.</span
@@ -762,10 +763,11 @@
                                 <label for="acc-proxy-pass">Senha do Proxy</label>
                                 <input
                                     id="acc-proxy-pass"
-                                    class="glass-input"
-                                    type="password"
+                                    class="glass-input secret-mask"
+                                    type="text"
                                     placeholder="Opcional"
-                                    autocomplete="new-password"
+                                    autocomplete="off"
+                                    spellcheck="false"
                                 />
                                 <label id="acc-clear-proxy-pass-wrap" class="ios-switch-inline hidden">
                                     <input id="acc-clear-proxy-pass" type="checkbox" />

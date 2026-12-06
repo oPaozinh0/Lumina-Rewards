@@ -1219,6 +1219,10 @@ fieldset.glass-card legend {
     background: rgba(255, 255, 255, 0.12);
 }
 
+.secret-mask {
+    -webkit-text-security: disc;
+}
+
 .input-search {
     width: 250px;
 }
