@@ -299,7 +299,9 @@ export class ApiPunchCards extends BaseActivity {
 
     private isClaimChild(offerId: string, promotion?: BasePromotion): boolean {
         if (/\/redeem\//.test((promotion?.destinationUrl ?? '').toLowerCase())) return true
-        return /(redeem|claim|(?<!url)reward)/i.test(offerId)
+        if (/(?:redeem|claim)/i.test(offerId)) return true
+        const withoutProductTokens = offerId.replace(/(?:urlreward|rewardsapp|msrewards)/gi, '')
+        return /reward/i.test(withoutProductTokens)
     }
 
     private getAttribute(promotion: BasePromotion, key: string): unknown {

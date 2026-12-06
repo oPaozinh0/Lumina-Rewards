@@ -8,6 +8,7 @@ import type { WebPoints } from './types/Points'
 import type { PageSnapshot, ParsedOffer } from './shared/parsers/RewardsPageParser'
 import { URLs } from '../constants/urls'
 import { observeActivityBalance } from './shared/ActivityBalance'
+import { SearchProgress } from './shared/search/SearchProgress'
 
 export default class RewardsService {
     private readonly reads = new Map<boolean, Promise<RewardsState>>()
@@ -90,19 +91,10 @@ export default class RewardsService {
     async getWebPoints(data?: RewardsState): Promise<WebPoints> {
         data ??= await this.getDashboardData()
 
-        const desktopSearchPoints =
-            data.dashboard.userStatus.counters.pcSearch?.reduce(
-                (sum: number, x: { pointProgressMax: number; pointProgress: number }) =>
-                    sum + Math.max(0, x.pointProgressMax - x.pointProgress),
-                0
-            ) ?? 0
-
-        const mobileSearchPoints =
-            data.dashboard.userStatus.counters.mobileSearch?.reduce(
-                (sum: number, x: { pointProgressMax: number; pointProgress: number }) =>
-                    sum + Math.max(0, x.pointProgressMax - x.pointProgress),
-                0
-            ) ?? 0
+        const quotas = new SearchProgress(this.bot).calculateQuotas(data.dashboard.userStatus.counters)
+        const desktopSearchPoints = quotas.desktop.remaining + quotas.edge.remaining
+        const mobileCoveredBySharedDesktop = quotas.shared && this.bot.config.workers.doDesktopSearch
+        const mobileSearchPoints = mobileCoveredBySharedDesktop ? 0 : quotas.mobile.remaining
 
         const todayDate = this.bot.utils.formatDate(Date.now(), this.bot.userData.timezone)
         const dailySetPoints =
@@ -128,8 +120,8 @@ export default class RewardsService {
 
         return {
             ...available,
-            desktopSearchAvailable: data.dashboard.userStatus.counters.pcSearch !== undefined,
-            mobileSearchAvailable: data.dashboard.userStatus.counters.mobileSearch !== undefined,
+            desktopSearchAvailable: quotas.desktop.available,
+            mobileSearchAvailable: quotas.mobile.available,
             totalEarnablePoints
         }
     }

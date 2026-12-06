@@ -15,6 +15,7 @@ export interface SearchQuotas {
     mobile: SearchQuota
     desktop: SearchQuota
     edge: SearchQuota
+    shared: boolean
 }
 
 export class SearchProgress {
@@ -71,10 +72,31 @@ export class SearchProgress {
             ? pcCounters.filter(counter => !this.isEdgeCounter(counter))
             : pcCounters
 
+        const desktop = this.summarize(counters.pcSearch === undefined ? undefined : desktopCounters)
+        const edge = this.summarize(counters.pcSearch === undefined ? undefined : explicitEdgeCounters)
+        let mobile = this.summarize(counters.mobileSearch)
+
+        const sharedByIdentity =
+            desktop.available &&
+            mobile.available &&
+            Boolean(desktopCounters.length) &&
+            Boolean(counters.mobileSearch?.length) &&
+            desktop.counterKey === mobile.counterKey
+        const sharedByCounter =
+            desktop.available &&
+            desktopCounters.some(counter => this.isSharedCounter(counter)) &&
+            (!counters.mobileSearch || counters.mobileSearch.length === 0 || sharedByIdentity)
+        const shared = sharedByIdentity || sharedByCounter
+
+        if (shared) {
+            mobile = { ...desktop }
+        }
+
         return {
-            mobile: this.summarize(counters.mobileSearch),
-            desktop: this.summarize(counters.pcSearch === undefined ? undefined : desktopCounters),
-            edge: this.summarize(counters.pcSearch === undefined ? undefined : explicitEdgeCounters)
+            mobile,
+            desktop,
+            edge,
+            shared
         }
     }
 
@@ -100,5 +122,15 @@ export class SearchProgress {
         return [counter.offerId, counter.name, counter.title, counter.promotionSubtype].some(
             value => typeof value === 'string' && /(^|[_\s-])edge([_\s-]|$)/i.test(value)
         )
+    }
+
+    private isSharedCounter(counter: BasePromotion): boolean {
+        const values = [counter.offerId, counter.name, counter.title, counter.promotionSubtype].filter(
+            (value): value is string => typeof value === 'string' && value.length > 0
+        )
+        if (values.some(value => /(?:^|[_\s-])(?:pc|desktop|mobile|edge)(?:[_\s-]|$)/i.test(value))) {
+            return false
+        }
+        return values.some(value => /(?:search[_-]?global|global[_-]?search|shared[_-]?search|newlevel\d)/i.test(value))
     }
 }

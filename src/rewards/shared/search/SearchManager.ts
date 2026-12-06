@@ -24,18 +24,21 @@ export class SearchManager {
     async planSearches(data?: RewardsState): Promise<SearchPlan> {
         const counters = data?.dashboard.userStatus.counters ?? (await this.progress.getCounters())
         const quotas = this.progress.calculateQuotas(counters)
-        const mobileMissing = quotas.mobile.remaining
         const desktopQuota = this.combineQuotas(quotas.desktop, quotas.edge)
         const desktopMissing = desktopQuota.remaining
-
-        const doMobile =
-            this.bot.config.workers.doMobileSearch &&
-            quotas.mobile.available &&
-            (mobileMissing > 0 || this.bot.config.searchSettings.runOnZeroPoints)
         const doDesktop =
             this.bot.config.workers.doDesktopSearch &&
             desktopQuota.available &&
             (desktopMissing > 0 || this.bot.config.searchSettings.runOnZeroPoints)
+
+        // When PC and mobile share one allowance, count and run it once via desktop if enabled, else mobile
+        const mobileCoveredBySharedDesktop = quotas.shared && this.bot.config.workers.doDesktopSearch
+        const mobileMissing = mobileCoveredBySharedDesktop ? 0 : quotas.mobile.remaining
+        const doMobile =
+            !mobileCoveredBySharedDesktop &&
+            this.bot.config.workers.doMobileSearch &&
+            quotas.mobile.available &&
+            (mobileMissing > 0 || this.bot.config.searchSettings.runOnZeroPoints)
 
         for (const [name, enabled, available] of [
             ['mobile-search-quota', this.bot.config.workers.doMobileSearch, quotas.mobile.available],
@@ -54,8 +57,9 @@ export class SearchManager {
         this.bot.logger.debug(
             'main',
             'SEARCH-MANAGER',
-            `Mobile: ${this.describeQuota(this.bot.config.workers.doMobileSearch, quotas.mobile)}` +
+            `Mobile: ${mobileCoveredBySharedDesktop ? 'shared with desktop' : this.describeQuota(this.bot.config.workers.doMobileSearch, quotas.mobile)}` +
                 ` | Desktop: ${this.describeQuota(this.bot.config.workers.doDesktopSearch, desktopQuota)}` +
+                `${quotas.shared ? ' | sharedQuota=true' : ''}` +
                 `${quotas.edge.max > 0 ? ` | Edge: ${quotas.edge.earned}/${quotas.edge.max}` : ''}`
         )
 
