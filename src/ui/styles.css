@@ -2066,6 +2066,86 @@ body:not(.is-desktop) .desktop-only {
     cursor: not-allowed;
 }
 
+.btn-sky-glass {
+    appearance: none;
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    background: rgba(56, 189, 248, 0.13);
+    color: #e0f2fe;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 18px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    backdrop-filter: blur(18px);
+    transition:
+        transform 0.16s ease,
+        background 0.18s ease,
+        border-color 0.18s ease;
+}
+
+.btn-sky-glass:hover:not(:disabled) {
+    background: rgba(56, 189, 248, 0.24);
+    border-color: rgba(56, 189, 248, 0.72);
+    color: #fff;
+    transform: translateY(-1px);
+}
+
+.btn-sky-glass:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+@keyframes luminaSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.btn-sky-glass.is-checking .btn-sync-icon {
+    animation: luminaSpin 0.9s linear infinite;
+}
+
+.poster-health-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.poster-balance-link {
+    appearance: none;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    background: rgba(56, 189, 248, 0.1);
+    color: #bae6fd;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3.5px 9px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    transition:
+        background 0.16s ease,
+        border-color 0.16s ease,
+        color 0.16s ease;
+}
+
+.poster-balance-link:hover:not(:disabled) {
+    background: rgba(56, 189, 248, 0.22);
+    border-color: rgba(56, 189, 248, 0.56);
+    color: #fff;
+}
+
+.poster-balance-link:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
 .btn-xs {
     padding: 5px 11px;
     font-size: 11.5px;

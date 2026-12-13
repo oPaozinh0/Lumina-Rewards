@@ -59,3 +59,8 @@ export function resolveSessionCommand({ projectRoot }) {
     const entry = path.join(projectRoot, 'dist', 'session', 'RegenerateSessions.js')
     return fs.existsSync(entry) ? { command: process.execPath, args: [entry] } : null
 }
+
+export function resolveBalanceCommand({ projectRoot }) {
+    const entry = path.join(projectRoot, 'dist', 'session', 'CheckBalance.js')
+    return fs.existsSync(entry) ? { command: process.execPath, args: [entry] } : null
+}

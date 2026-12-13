@@ -17,7 +17,7 @@ import { createWebhookRoutes } from './routes/webhooks.js'
 import { createUiRoutes } from './routes/ui.js'
 import { sendJson, sendRequestError, containsControlCharacters } from './http.js'
 import { createEventStream } from './eventStream.js'
-import { resolveRunCommand, resolveSessionCommand } from './runCommand.js'
+import { resolveRunCommand, resolveSessionCommand, resolveBalanceCommand } from './runCommand.js'
 import {
     log,
     exitWithUsage,
@@ -127,7 +127,7 @@ const DEBUG_LOGS = envBool('CONFIG_DEBUG_LOGS', loadConfigSafe(projectRoot)?.dat
 const ALLOW_CONFIG_WRITE = envBool('API_ALLOW_CONFIG_WRITE', UI_MODE && IS_LOOPBACK_HOST)
 const ALLOW_SCHEDULE_WRITE = envBool('API_ALLOW_SCHEDULE_WRITE', false)
 
-const RUN_HISTORY = integerSetting('API_RUN_HISTORY', envStr('API_RUN_HISTORY'), 20)
+const RUN_HISTORY = integerSetting('API_RUN_HISTORY', envStr('API_RUN_HISTORY'), 120)
 const DIAG_DIR = envStr('API_DIAGNOSTICS_DIR') ?? path.join(dataDir, 'diagnostics')
 
 const { command, args } = resolveRunCommand({ projectRoot })
@@ -136,6 +136,7 @@ const pm = new ProcessManager({
     command,
     args,
     sessionCommand: resolveSessionCommand({ projectRoot }),
+    balanceCommand: resolveBalanceCommand({ projectRoot }),
     cwd: dataDir,
     stopTimeoutMs: STOP_TIMEOUT_MS,
     logBufferSize: LOG_BUFFER,
@@ -191,7 +192,7 @@ const routes = [
     { path: /^\/sessions(?:\/.*)?$/, handle: sessions },
     { path: /^\/webhooks(?:\/.*)?$/, handle: webhooks },
     { path: /^\/diagnostics(?:\/.*)?$/, handle: diagnostics },
-    { path: /^\/(?:start|stop|restart|shutdown)$/, handle: runs }
+    { path: /^\/(?:start|stop|restart|shutdown|balance\/check)$/, handle: runs }
 ]
 
 function openUrlInBrowser(url) {

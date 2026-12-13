@@ -386,8 +386,13 @@
         }
     }
 
+    function getActiveLiveByEmail() {
+        if (!state.points?.running) return new Map()
+        return new Map((state.points.accounts || []).map(a => [a.email.toLowerCase(), a]))
+    }
+
     function getPendingAccountIndexes() {
-        const liveByEmail = new Map((state.points?.accounts || []).map(a => [a.email.toLowerCase(), a]))
+        const liveByEmail = getActiveLiveByEmail()
         const sessionsByEmail = new Map()
         for (const s of state.sessions) {
             const key = s.email.toLowerCase()
@@ -513,8 +518,18 @@
             isActive ? 'dot-ok' : procState === 'stopping' ? 'dot-warn' : 'dot-muted'
         }`
 
+        const activeOp = st?.run?.operation || st?.operation || 'rewards'
+        const isBalanceChecking = isActive && activeOp === 'balance-check'
+
         $('btn-start-all').disabled = !isIdle || state.accounts.length === 0
-        $('btn-start-label').textContent = isActive ? t('hero.collecting') : t('hero.startAll')
+        $('btn-start-label').textContent = isActive && !isBalanceChecking ? t('hero.collecting') : t('hero.startAll')
+        const checkBalBtn = $('btn-check-balance')
+        if (checkBalBtn) {
+            checkBalBtn.disabled = !isIdle || state.accounts.length === 0
+            checkBalBtn.classList.toggle('is-checking', isBalanceChecking)
+            const checkLbl = $('btn-check-balance-label')
+            if (checkLbl) checkLbl.textContent = isBalanceChecking ? t('hero.checkingBalance') : t('hero.checkBalance')
+        }
         $('btn-stop').classList.toggle('hidden', !isActive)
         $('btn-stop').disabled = !isActive
         $('btn-restart').disabled = Boolean(st?.shuttingDown) || procState === 'stopping' || state.accounts.length === 0
@@ -552,10 +567,13 @@
                 ? t('hero.sessionsSavedOne', { count: activeSessions })
                 : t('hero.sessionsSavedMany', { count: activeSessions })
 
-        // Combined balance & gain
-        const liveByEmail = new Map((state.points?.accounts || []).map(a => [a.email.toLowerCase(), a]))
+        // Combined balance & daily accumulated gain
+        const liveByEmail = getActiveLiveByEmail()
         let totalBalance = 0
         let hasBalance = false
+        let totalCollectedToday = 0
+        let totalManualToday = 0
+        let anyRanToday = false
         for (const acc of state.accounts) {
             const live = liveByEmail.get(acc.email.toLowerCase())
             const bal = live?.balance ?? acc.currentBalance ?? null
@@ -563,18 +581,34 @@
                 totalBalance += bal
                 hasBalance = true
             }
+            if (acc.ranToday || typeof acc.collectedToday === 'number') {
+                anyRanToday = true
+                totalCollectedToday += acc.collectedToday ?? 0
+                totalManualToday += acc.manualToday ?? 0
+            }
         }
-        const collected = state.points?.collected ?? st?.run?.collected ?? state.history?.[0]?.collected ?? 0
+        const liveCollected = state.points?.collected ?? st?.run?.collected ?? 0
+        const fallbackCollected = state.history?.[0]?.collected ?? 0
 
         if (hasBalance) {
             $('hero-metric-label').textContent = t('hero.combinedBalance')
             $('hero-balance').textContent = formatNumber(totalBalance)
-            $('hero-gain').textContent = isActive
-                ? t('hero.ptsNow', { points: formatNumber(collected) })
-                : t('hero.ptsLastRun', { points: formatNumber(collected) })
+            if (isActive && activeOp === 'rewards') {
+                $('hero-gain').textContent = t('hero.ptsNow', { points: formatNumber(liveCollected) })
+            } else if (anyRanToday) {
+                $('hero-gain').textContent =
+                    totalManualToday > 0
+                        ? t('hero.ptsTodayWithManual', {
+                              points: formatNumber(totalCollectedToday),
+                              manual: formatNumber(totalManualToday)
+                          })
+                        : t('hero.ptsToday', { points: formatNumber(totalCollectedToday) })
+            } else {
+                $('hero-gain').textContent = t('hero.ptsLastRun', { points: formatNumber(fallbackCollected) })
+            }
         } else {
             $('hero-metric-label').textContent = isActive ? t('hero.pointsCollectedNow') : t('hero.lastCollection')
-            $('hero-balance').textContent = `+${formatNumber(collected)}`
+            $('hero-balance').textContent = `+${formatNumber(anyRanToday ? totalCollectedToday : fallbackCollected)}`
             $('hero-gain').textContent = state.accounts.length
                 ? t('hero.sessionsReady', { active: activeSessions, total: state.accounts.length * 2 })
                 : t('hero.addFirstAccount')
@@ -589,7 +623,12 @@
                     nextEmail: run.pendingDelay.nextEmail || t('hero.descNextAccount')
                 })
             } else {
-                const op = run.operation === 'session-regeneration' ? t('hero.opRegen') : t('hero.opRewards')
+                const op =
+                    run.operation === 'session-regeneration'
+                        ? t('hero.opRegen')
+                        : run.operation === 'balance-check'
+                          ? t('hero.opBalance')
+                          : t('hero.opRewards')
                 const who = run.live?.currentAccount ? t('hero.whoIn', { email: run.live.currentAccount }) : ''
                 const seen = run.accountsSeen ?? 0
                 const total = run.accountsTotal ?? state.accounts.length
@@ -649,10 +688,14 @@
         if (isActive && run) {
             const who = run.live?.currentAccount || t('dock.inProgress')
             $('dock-title').textContent =
-                run.operation === 'session-regeneration' ? t('dock.regenNow', { who }) : t('dock.runningNow', { who })
+                run.operation === 'session-regeneration'
+                    ? t('dock.regenNow', { who })
+                    : run.operation === 'balance-check'
+                      ? t('dock.balanceNow', { who })
+                      : t('dock.runningNow', { who })
             const gained = run.collected ?? run.live?.gained ?? 0
             $('dock-meta').textContent = `+${formatNumber(gained)} pts`
-            $('dock-meta').classList.remove('hidden')
+            $('dock-meta').classList.toggle('hidden', run.operation === 'balance-check' && gained === 0)
         } else {
             $('dock-title').textContent = run?.finished
                 ? t('dock.lastRunTitle', { status: translateOutcome(run.status) })
@@ -700,7 +743,7 @@
         const isIdle = (state.status?.state || 'idle') === 'idle'
         const canEditAccounts = isIdle && state.accountsWritable
 
-        const liveByEmail = new Map((state.points?.accounts || []).map(a => [a.email.toLowerCase(), a]))
+        const liveByEmail = getActiveLiveByEmail()
         const sessionsByEmail = new Map()
         for (const s of state.sessions) {
             const key = s.email.toLowerCase()
@@ -745,32 +788,46 @@
             head.appendChild(el('span', `status-chip ${statusChipClass(accStatus)}`, translateOutcome(accStatus)))
             body.appendChild(head)
 
-            // Health badge + Details trigger
+            // Health badge + Balance Check & Details triggers
             const health = evaluateAccountHealth(acc, live, sess)
             const healthRow = el('div', 'poster-health-row')
             const healthPill = el('span', `health-pill health-${health.kind}`, health.label)
             healthPill.title = health.reason
+
+            const healthActions = el('div', 'poster-health-actions')
+            const balanceBtn = el('button', 'poster-balance-link', `↻ ${t('accounts.checkBalanceShort')}`)
+            balanceBtn.type = 'button'
+            balanceBtn.disabled = !isIdle
+            balanceBtn.title = t('accounts.checkBalanceTitle')
+            balanceBtn.addEventListener('click', () => checkBalance({ accountIndex: acc.index }))
+
             const detailBtn = el('button', 'poster-detail-link', t('accounts.details'))
             detailBtn.type = 'button'
             detailBtn.addEventListener('click', () => openAccountDetailModal(acc.email))
-            healthRow.append(healthPill, detailBtn)
+
+            healthActions.append(balanceBtn, detailBtn)
+            healthRow.append(healthPill, healthActions)
             body.appendChild(healthRow)
 
             // Score + clean meters
             const scoreBlock = el('div')
             const score = el('div', 'poster-score')
             const balance = live?.balance ?? acc.currentBalance ?? null
-            const collected = live?.collected ?? acc.lastCollected ?? null
+            const hasToday = acc.ranToday || typeof acc.collectedToday === 'number'
+            const displayCollected = hasToday
+                ? (acc.collectedToday ?? 0)
+                : (live?.collected ?? acc.lastCollected ?? null)
             score.appendChild(el('div', 'poster-balance tabular', balance !== null ? formatNumber(balance) : '—'))
-            score.appendChild(
-                el(
-                    'div',
-                    'poster-gain tabular',
-                    collected !== null
-                        ? `+${formatNumber(collected)} pts`
-                        : t('accounts.runsCount', { count: acc.runs ?? 0 })
-                )
-            )
+            const gainText = hasToday
+                ? t('accounts.ptsTodayShort', { points: formatNumber(displayCollected) })
+                : displayCollected !== null
+                  ? `+${formatNumber(displayCollected)} pts`
+                  : t('accounts.runsCount', { count: acc.runs ?? 0 })
+            const gainEl = el('div', 'poster-gain tabular', gainText)
+            if ((acc.manualToday ?? 0) > 0) {
+                gainEl.title = t('accounts.manualGainTooltip', { manual: formatNumber(acc.manualToday) })
+            }
+            score.appendChild(gainEl)
             scoreBlock.appendChild(score)
 
             const meters = el('div', 'meter-stack')
@@ -1457,7 +1514,9 @@
         const acc = state.accounts.find(a => a.email.toLowerCase() === email.toLowerCase())
         if (!acc) return
         state.detailAccountEmail = acc.email
-        const live = (state.points?.accounts || []).find(a => a.email.toLowerCase() === acc.email.toLowerCase())
+        const live = state.points?.running
+            ? (state.points.accounts || []).find(a => a.email.toLowerCase() === acc.email.toLowerCase())
+            : null
         const sess = {}
         for (const s of state.sessions) {
             if (s.email.toLowerCase() === acc.email.toLowerCase()) sess[s.platform] = s
@@ -1465,7 +1524,8 @@
 
         const health = evaluateAccountHealth(acc, live, sess)
         const balance = live?.balance ?? acc.currentBalance ?? null
-        const collected = live?.collected ?? acc.lastCollected ?? null
+        const hasToday = acc.ranToday || typeof acc.collectedToday === 'number'
+        const collected = hasToday ? (acc.collectedToday ?? 0) : (live?.collected ?? acc.lastCollected ?? null)
         const avg = computeAccountDailyAvg(acc.email)
         const goal = getGoalConfig()
 
@@ -1477,12 +1537,19 @@
             acc.geoLocale && acc.geoLocale !== 'auto' ? acc.geoLocale : t('accounts.autoRegionLong'),
             acc.langCode || 'pt-BR',
             acc.level ? t('accounts.level', { level: acc.level }) : null,
-            acc.lastRunAt ? t('detail.lastRunAt', { date: formatDate(acc.lastRunAt) }) : t('detail.neverRun')
+            acc.lastRunAt ? t('detail.lastRunAt', { date: formatDate(acc.lastRunAt) }) : t('detail.neverRun'),
+            acc.lastBalanceCheckAt ? t('detail.lastBalanceAt', { date: formatDate(acc.lastBalanceCheckAt) }) : null
         ].filter(Boolean)
         $('detail-account-sub').textContent = meta.join(' · ')
 
         $('detail-balance').textContent = balance !== null ? `${formatNumber(balance)} pts` : '—'
+        const collectedLabelEl = $('detail-collected-label')
+        if (collectedLabelEl) {
+            collectedLabelEl.textContent = hasToday ? t('detail.earnedToday') : t('detail.lastCollection')
+        }
         $('detail-collected').textContent = collected !== null ? `+${formatNumber(collected)} pts` : '—'
+        $('detail-collected').title =
+            (acc.manualToday ?? 0) > 0 ? t('accounts.manualGainTooltip', { manual: formatNumber(acc.manualToday) }) : ''
         $('detail-avg').textContent = avg !== null ? t('detail.ptsPerDay', { points: formatNumber(avg) }) : '—'
 
         // Goal box
@@ -1510,11 +1577,14 @@
             goalBox.appendChild(el('div', 'poster-meta', t('detail.goalNoBalance')))
         }
 
-        // Breakdown by source
+        // Breakdown by source (today accumulated when available, including manual gains)
         const sourcesBox = $('detail-sources-box')
         sourcesBox.replaceChildren()
-        sourcesBox.appendChild(el('h3', '', t('detail.sourcesSection')))
-        const bySource = live?.bySource || acc.lastPointsBySource
+        const useTodaySources = Boolean(hasToday && acc.todayPointsBySource)
+        sourcesBox.appendChild(
+            el('h3', '', useTodaySources ? t('detail.sourcesSectionToday') : t('detail.sourcesSection'))
+        )
+        const bySource = useTodaySources ? acc.todayPointsBySource : live?.bySource || acc.lastPointsBySource
         const entries = bySource
             ? Object.entries(bySource).filter(([, value]) => typeof value === 'number' && value > 0)
             : []
@@ -1586,6 +1656,7 @@
         const isIdle = (state.status?.state || 'idle') === 'idle'
         const hasSession = Boolean(sess.desktop?.hasStorageState || sess.mobile?.hasStorageState)
         $('btn-detail-run').disabled = !isIdle
+        if ($('btn-detail-balance')) $('btn-detail-balance').disabled = !isIdle
         $('btn-detail-login').disabled = !isIdle
         $('btn-detail-redeem').disabled = !hasSession
 
@@ -1606,11 +1677,24 @@
             for (const run of state.history) {
                 const card = el('article', 'history-card')
                 const head = el('div', 'history-head')
-                const op = run.operation === 'session-regeneration' ? t('history.opSessions') : t('history.opRewards')
+                const op =
+                    run.operation === 'session-regeneration'
+                        ? t('history.opSessions')
+                        : run.operation === 'balance-check'
+                          ? t('history.opBalance')
+                          : t('history.opRewards')
                 head.appendChild(el('strong', '', `${op} · ${formatDate(run.startedAt)}`))
 
                 const right = el('div', 'toolbar-actions')
-                if (typeof run.collected === 'number') {
+                if (run.operation === 'balance-check') {
+                    if (typeof run.collected === 'number' && run.collected > 0) {
+                        right.appendChild(
+                            el('span', 'status-chip chip-ok tabular', `+${formatNumber(run.collected)} pts`)
+                        )
+                    } else {
+                        right.appendChild(el('span', 'status-chip chip-muted', t('history.balanceUpdated')))
+                    }
+                } else if (typeof run.collected === 'number') {
                     right.appendChild(el('span', 'status-chip chip-ok tabular', `+${formatNumber(run.collected)} pts`))
                 }
                 right.appendChild(
@@ -1625,7 +1709,13 @@
                         const row = el('div', 'history-acc')
                         row.appendChild(el('span', '', acc.email))
                         const details = [
-                            typeof acc.collected === 'number' ? `+${formatNumber(acc.collected)} pts` : null,
+                            typeof acc.collected === 'number' &&
+                            (run.operation !== 'balance-check' || acc.collected > 0)
+                                ? `+${formatNumber(acc.collected)} pts`
+                                : null,
+                            typeof acc.redeemedPoints === 'number' && acc.redeemedPoints > 0
+                                ? t('history.redeemedShort', { points: formatNumber(acc.redeemedPoints) })
+                                : null,
                             typeof acc.currentBalance === 'number'
                                 ? t('history.balanceShort', { balance: formatNumber(acc.currentBalance) })
                                 : null,
@@ -1690,7 +1780,7 @@
 
             state.authRequired = Boolean(healthRes.data?.authRequired)
             $('btn-token-modal').classList.toggle('hidden', !state.authRequired || Boolean(desktop))
-            $('version-badge').textContent = `v${healthRes.data?.version || '5.2'}`
+            $('version-badge').textContent = `v${healthRes.data?.version || '5.3'}`
             $('uptime-label').textContent = formatUptime(healthRes.data?.uptimeSec)
 
             state.status = statusRes.data
@@ -1786,7 +1876,20 @@
             }
         })
 
-        es.addEventListener('exit', () => {
+        es.addEventListener('exit', event => {
+            try {
+                const payload = JSON.parse(event.data || '{}')
+                if (payload?.operation === 'balance-check' && payload.status !== 'cancelled') {
+                    const gained = Number(payload.collected ?? 0)
+                    if (gained > 0) {
+                        toast(t('toasts.balanceCheckGain', { points: formatNumber(gained) }), 'ok')
+                    } else if (payload.status === 'completed') {
+                        toast(t('toasts.balanceCheckNoChange'), 'ok')
+                    }
+                }
+            } catch {
+                // Ignore malformed exit payload
+            }
             refreshData()
         })
 
@@ -1812,6 +1915,20 @@
             await api('/start', { method: 'POST', body })
             toast(
                 body.accountIndex ? t('toasts.runStartedAccount', { index: body.accountIndex }) : t('toasts.runStarted')
+            )
+            refreshData()
+        } catch (err) {
+            toast(err.message, 'err')
+        }
+    }
+
+    async function checkBalance(body = {}) {
+        try {
+            await api('/balance/check', { method: 'POST', body })
+            toast(
+                body.accountIndex
+                    ? t('toasts.balanceCheckStartedAccount', { index: body.accountIndex })
+                    : t('toasts.balanceCheckStarted')
             )
             refreshData()
         } catch (err) {
@@ -2304,6 +2421,7 @@
         })
 
         $('btn-start-all').addEventListener('click', () => startRun({}))
+        $('btn-check-balance')?.addEventListener('click', () => checkBalance({}))
         $('btn-retry-pending')?.addEventListener('click', retryPendingAccounts)
         $('btn-restart').addEventListener('click', restartRun)
         $('btn-stop').addEventListener('click', stopRun)
@@ -2385,6 +2503,12 @@
             if (!acc) return
             closeAccountDetailModal()
             startRun({ accountIndex: acc.index })
+        })
+        $('btn-detail-balance')?.addEventListener('click', () => {
+            const acc = state.accounts.find(a => a.email === state.detailAccountEmail)
+            if (!acc) return
+            closeAccountDetailModal()
+            checkBalance({ accountIndex: acc.index })
         })
         $('btn-detail-login')?.addEventListener('click', () => {
             const email = state.detailAccountEmail

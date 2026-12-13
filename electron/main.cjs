@@ -1083,6 +1083,13 @@ function updateTrayMenu() {
             }
         },
         {
+            label: tr('electron.trayCheckBalance'),
+            enabled: !isRunning,
+            click: () => {
+                void apiRequest('POST', '/balance/check', {}).catch(() => {})
+            }
+        },
+        {
             label: tr('electron.trayOpenData'),
             click: () => void shell.openPath(dataDir)
         },

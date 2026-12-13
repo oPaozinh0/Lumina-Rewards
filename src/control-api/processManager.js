@@ -29,15 +29,16 @@ const ACCOUNT_ENV_RE =
     /^ACCOUNT_[1-9][0-9]*_(?:EMAIL|PASSWORD|TOTP_SECRET|RECOVERY_EMAIL|GEO_LOCALE|LANG_CODE|PROXY_(?:URL|PORT|USERNAME|PASSWORD|HTTP|AXIOS)|SAVE_FINGERPRINT_(?:MOBILE|DESKTOP))$/
 
 export class ProcessManager extends EventEmitter {
-    /** @param {{ command: string, cwd: string, args?: string[], sessionCommand?: { command: string, args: string[] } | null, stopTimeoutMs?: number, logBufferSize?: number, historySize?: number, name?: string, version?: string }} options */
+    /** @param {{ command: string, cwd: string, args?: string[], sessionCommand?: { command: string, args: string[] } | null, balanceCommand?: { command: string, args: string[] } | null, stopTimeoutMs?: number, logBufferSize?: number, historySize?: number, name?: string, version?: string }} options */
     constructor({
         command,
         args = [],
         sessionCommand = null,
+        balanceCommand = null,
         cwd,
         stopTimeoutMs = 15000,
         logBufferSize = 2000,
-        historySize = 20,
+        historySize = 120,
         name = 'lumina-rewards',
         version = '0.0.0'
     }) {
@@ -47,6 +48,7 @@ export class ProcessManager extends EventEmitter {
         this.command = command
         this.defaultArgs = args
         this.sessionCommand = sessionCommand
+        this.balanceCommand = balanceCommand
         this.cwd = cwd
         this.stopTimeoutMs = stopTimeoutMs
         this.logBufferSize = logBufferSize
@@ -126,22 +128,43 @@ export class ProcessManager extends EventEmitter {
         )
     }
 
-    /** @param {{args?: unknown, env?: unknown}} overrides @param {{command: string, args: string[], sessions: import('../session/SessionGeneration.js').SessionGenerationProgress} | null} sessionJob */
-    _start(overrides, sessionJob = null) {
+    startBalanceCheck({ accounts, env }) {
+        this._assertCanStart()
+        if (this._restarting)
+            throw Object.assign(new Error('Cannot start: a restart is in progress.'), { code: 'ALREADY_RUNNING' })
+        if (!this.balanceCommand) {
+            throw Object.assign(new Error('Balance checker is unavailable; run npm run build and restart the API.'), {
+                code: 'BALANCE_RUNNER_UNAVAILABLE'
+            })
+        }
+        return this._start({ env }, null, {
+            command: this.balanceCommand.command,
+            args: this.balanceCommand.args,
+            accounts
+        })
+    }
+
+    /**
+     * @param {{args?: unknown, env?: unknown}} overrides
+     * @param {{command: string, args: string[], sessions: import('../session/SessionGeneration.js').SessionGenerationProgress} | null} sessionJob
+     * @param {{command: string, args: string[], accounts: Array<{index: number, email: string}>} | null} balanceJob
+     */
+    _start(overrides, sessionJob = null, balanceJob = null) {
         this._assertCanStart()
         if (this.state !== 'idle')
             throw Object.assign(new Error(`Cannot start: a run is already ${this.state}.`), { code: 'ALREADY_RUNNING' })
 
-        const args = sessionJob?.args ?? this._resolveArgs(overrides.args)
+        const args = sessionJob?.args ?? balanceJob?.args ?? this._resolveArgs(overrides.args)
         const env = this._resolveEnv(overrides.env)
-        const command = sessionJob?.command ?? this.command
+        const command = sessionJob?.command ?? balanceJob?.command ?? this.command
 
         this.runId = env.REWARDS_RUN_ID
         this.state = 'starting'
         this.runState = createRunState(this.runId)
-        this.runState.operation = sessionJob ? 'session-regeneration' : 'rewards'
+        this.runState.operation = sessionJob ? 'session-regeneration' : balanceJob ? 'balance-check' : 'rewards'
         this.runState.sessionGeneration = sessionJob?.sessions ?? null
         if (sessionJob) this.runState.accountsTotal = sessionJob.sessions.accounts.length
+        if (balanceJob) this.runState.accountsTotal = balanceJob.accounts.length
         this.startedAt = new Date().toISOString()
         this.lastExit = null
         this.currentArgs = args
@@ -151,10 +174,8 @@ export class ProcessManager extends EventEmitter {
         this._finalized = false
         this._decoders = { stdout: new StringDecoder('utf8'), stderr: new StringDecoder('utf8') }
 
-        this._controllerLog(
-            'info',
-            `Starting ${sessionJob ? 'session regeneration' : 'run'}: ${command} ${args.join(' ')}`.trim()
-        )
+        const jobLabel = sessionJob ? 'session regeneration' : balanceJob ? 'balance check' : 'run'
+        this._controllerLog('info', `Starting ${jobLabel}: ${command} ${args.join(' ')}`.trim())
 
         let child
         try {
@@ -648,6 +669,10 @@ export class ProcessManager extends EventEmitter {
                 : 'Run exited without a completed RUN-END record'
         }
 
+        if (this.runState.operation === 'balance-check') {
+            this._reconcileBalanceCheck(accounts)
+        }
+
         const label =
             errorMessage != null
                 ? `error: ${errorMessage}`
@@ -657,14 +682,26 @@ export class ProcessManager extends EventEmitter {
             `Run ${status} (${label}).`
         )
 
-        this.history.unshift({
+        const summarizedRun = summarizeRunState(this.runState)
+        if (this.runState.operation === 'balance-check') {
+            this.lastExit.collected = summarizedRun.collected ?? 0
+            this.lastExit.accountsChecked = accounts.filter(a => a.success === true).length
+        }
+
+        const newRecord = {
             runId: this.runId,
             startedAt: this.startedAt,
             endedAt,
             exit: this.lastExit,
-            run: summarizeRunState(this.runState)
-        })
-        if (this.history.length > this.historySize) this.history.pop()
+            run: summarizedRun
+        }
+
+        if (this._shouldCompactBalanceCheck(newRecord)) {
+            this.history[0] = newRecord
+        } else {
+            this.history.unshift(newRecord)
+            if (this.history.length > this.historySize) this.history.pop()
+        }
 
         this.child = null
         this.pid = null
@@ -677,6 +714,107 @@ export class ProcessManager extends EventEmitter {
         }
         this._emitStatus('exit')
         this.emit('exit', { ...this.lastExit })
+    }
+
+    _latestKnownBalance(email) {
+        const lower = String(email || '').toLowerCase()
+        if (!lower) return null
+        for (const entry of this.history) {
+            if (entry?.run?.operation === 'session-regeneration') continue
+            for (const acc of entry?.run?.accounts ?? []) {
+                if (String(acc?.email || '').toLowerCase() !== lower) continue
+                const bal = acc.finalPoints ?? acc.live?.balance ?? null
+                if (typeof bal === 'number' && Number.isFinite(bal) && bal >= 0) return bal
+            }
+        }
+        return null
+    }
+
+    _reconcileBalanceCheck(accounts) {
+        let totalCollected = 0
+        let oldTotal = 0
+        let newTotal = 0
+        let allKnown = accounts.length > 0
+
+        for (const account of accounts) {
+            if (
+                account.pointsKnown === false ||
+                typeof account.finalPoints !== 'number' ||
+                !Number.isFinite(account.finalPoints)
+            ) {
+                allKnown = false
+                continue
+            }
+            const current = account.finalPoints
+            const prev = this._latestKnownBalance(account.email)
+            if (prev !== null) {
+                account.initialPoints = prev
+                const diff = current - prev
+                if (diff > 0) {
+                    account.collectedPoints = diff
+                    account.live.gained = diff
+                    account.live.bySource = { manual: diff }
+                    account.live.unattributed = 0
+                    this._controllerLog(
+                        'info',
+                        `Balance check detected +${diff} manual pts for ${account.email} (${prev} -> ${current}).`
+                    )
+                } else {
+                    account.collectedPoints = 0
+                    account.live.gained = 0
+                    account.live.bySource = Object.create(null)
+                    account.live.unattributed = 0
+                    if (diff < 0) {
+                        account.redeemedPoints = Math.abs(diff)
+                        this._controllerLog(
+                            'info',
+                            `Balance check observed -${Math.abs(diff)} pts spend/redemption for ${account.email} (${prev} -> ${current}).`
+                        )
+                    }
+                }
+            } else {
+                account.initialPoints = current
+                account.collectedPoints = 0
+                account.live.gained = 0
+                account.live.bySource = Object.create(null)
+                account.live.unattributed = 0
+            }
+            totalCollected += account.collectedPoints ?? 0
+            oldTotal += account.initialPoints ?? current
+            newTotal += current
+        }
+
+        if (this.runState.totals) {
+            this.runState.totals.collected = allKnown ? totalCollected : null
+            this.runState.totals.pointsKnown = allKnown
+            this.runState.totals.oldTotal = oldTotal
+            this.runState.totals.newTotal = newTotal
+        }
+    }
+
+    _shouldCompactBalanceCheck(newRecord) {
+        if (newRecord.run?.operation !== 'balance-check') return false
+        if ((newRecord.run.collected ?? 0) > 0) return false
+        if ((newRecord.run.accounts ?? []).some(a => (a.redeemedPoints ?? 0) > 0 || a.success === false)) return false
+        const prev = this.history[0]
+        if (!prev || prev.run?.operation !== 'balance-check') return false
+        if ((prev.run.collected ?? 0) > 0) return false
+        if ((prev.run.accounts ?? []).some(a => (a.redeemedPoints ?? 0) > 0 || a.success === false)) return false
+        const dayKey = ts => {
+            const d = new Date(ts)
+            if (Number.isNaN(d.getTime())) return null
+            return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+        }
+        if (dayKey(prev.endedAt || prev.startedAt) !== dayKey(newRecord.endedAt || newRecord.startedAt)) return false
+        const prevEmails = (prev.run.accounts ?? [])
+            .map(a => a.email.toLowerCase())
+            .sort()
+            .join(',')
+        const nextEmails = (newRecord.run.accounts ?? [])
+            .map(a => a.email.toLowerCase())
+            .sort()
+            .join(',')
+        return prevEmails.length > 0 && prevEmails === nextEmails
     }
 
     _finalizeSessions(endedAt, cancelled, failed, errorMessage) {

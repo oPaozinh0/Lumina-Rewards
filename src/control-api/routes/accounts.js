@@ -30,7 +30,9 @@ function configuredSessionPath(projectRoot) {
 }
 
 function buildAccountsResponse(pm, allowConfigWrite) {
-    const accounts = mergeAccountStats(loadAccounts(), pm.getHistory().map(toHistoryRecord), pm.getPoints().accounts)
+    const pts = pm.getPoints()
+    const liveAccounts = pts.running ? pts.accounts : []
+    const accounts = mergeAccountStats(loadAccounts(), pm.getHistory().map(toHistoryRecord), liveAccounts)
     return { accounts, count: accounts.length, writable: allowConfigWrite }
 }
 

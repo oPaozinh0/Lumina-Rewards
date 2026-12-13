@@ -29,6 +29,7 @@ export const API_ENDPOINTS = [
     'POST /sessions/kill-browsers',
     'DELETE /sessions/:email',
     'POST /webhooks/test',
+    'POST /balance/check',
     'GET /diagnostics',
     'GET /diagnostics/:name/:file',
     'POST /start',

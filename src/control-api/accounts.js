@@ -184,25 +184,38 @@ export function resolveAccountSelection(body, sourceEnv = process.env) {
     }
 }
 
+function localDateKey(input) {
+    if (!input) return null
+    const d = input instanceof Date ? input : new Date(input)
+    if (Number.isNaN(d.getTime())) return null
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export function mergeAccountStats(accounts, runs, liveAccounts = []) {
-    // Index history results by email.
+    const todayKey = localDateKey(new Date())
+
+    // Index history results by email (preserving operation so balance-check never overwrites automated run metadata).
     const byEmail = new Map()
     for (const run of runs) {
         if (run.operation === 'session-regeneration') continue
         const when = run.endedAt || run.startedAt || null
+        const operation = run.operation || 'rewards'
         for (const acc of run.accounts || []) {
-            if (!byEmail.has(acc.email.toLowerCase())) byEmail.set(acc.email.toLowerCase(), [])
-            byEmail.get(acc.email.toLowerCase()).push({ ...acc, when })
+            const key = acc.email.toLowerCase()
+            if (!byEmail.has(key)) byEmail.set(key, [])
+            byEmail.get(key).push({ ...acc, when, operation })
         }
     }
 
     return accounts.map(a => {
-        const results = byEmail.get(a.emailKey.toLowerCase()) || [] // already most-recent-first
-        const last = results[0] || null
-        const observations = [
-            ...liveAccounts.filter(account => account.email.toLowerCase() === a.emailKey.toLowerCase()),
-            ...results
-        ]
+        const lowerEmail = a.emailKey.toLowerCase()
+        const allResults = byEmail.get(lowerEmail) || [] // already most-recent-first
+        const rewardResults = allResults.filter(r => r.operation !== 'balance-check')
+        const lastReward = rewardResults[0] || null
+        const lastBalanceCheck = allResults.find(r => r.operation === 'balance-check') || null
+        const activeLive = liveAccounts.filter(account => account.email.toLowerCase() === lowerEmail)
+        const observations = [...activeLive, ...allResults]
+
         const level =
             observations.map(account => normalizeAccountLevel(account.level)).find(value => value !== null) ?? null
         const latestPoints = key =>
@@ -216,15 +229,58 @@ export function mergeAccountStats(accounts, runs, liveAccounts = []) {
         const streakProtection = observations.find(result => result.streakProtection != null)?.streakProtection ?? null
         const edgeBrowsing = observations.find(result => result.edgeBrowsing != null)?.edgeBrowsing ?? null
 
-        const pointsKnown = results.every(result => result.pointsKnown !== false && Number.isFinite(result.collected))
-        const verifiedCollected = results.reduce(
+        const pointsKnown = allResults.every(
+            result => result.pointsKnown !== false && Number.isFinite(result.collected)
+        )
+        const verifiedCollected = allResults.reduce(
             (total, result) =>
                 total + (result.pointsKnown !== false && Number.isFinite(result.collected) ? result.collected : 0),
             0
         )
 
+        // Daily accumulated gains (automated rewards runs + manual gains detected by balance checks)
+        const todayResults = allResults.filter(r => localDateKey(r.when) === todayKey)
+        let collectedTodaySum = 0
+        let manualTodaySum = 0
+        /** @type {Record<string, number>} */
+        const todaySources = {}
+        const addSources = src => {
+            if (!src || typeof src !== 'object') return
+            for (const [k, v] of Object.entries(src)) {
+                if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+                    todaySources[k] = (todaySources[k] || 0) + v
+                }
+            }
+        }
+        for (const r of todayResults) {
+            if (
+                r.pointsKnown !== false &&
+                typeof r.collected === 'number' &&
+                Number.isFinite(r.collected) &&
+                r.collected > 0
+            ) {
+                collectedTodaySum += r.collected
+                if (r.operation === 'balance-check') manualTodaySum += r.collected
+            }
+            addSources(r.bySource)
+        }
+        const inProgressLive = activeLive.filter(acc => acc.done === false)
+        for (const liveAcc of inProgressLive) {
+            if (
+                liveAcc.pointsKnown !== false &&
+                typeof liveAcc.collected === 'number' &&
+                Number.isFinite(liveAcc.collected) &&
+                liveAcc.collected > 0
+            ) {
+                collectedTodaySum += liveAcc.collected
+            }
+            addSources(liveAcc.bySource)
+        }
+        const ranToday = todayResults.length > 0 || inProgressLive.length > 0
+        const todayPointsBySource = Object.keys(todaySources).length > 0 ? todaySources : null
+
         let successStreak = 0
-        for (const r of results) {
+        for (const r of rewardResults) {
             if (r.success === true) successStreak++
             else break
         }
@@ -241,21 +297,30 @@ export function mergeAccountStats(accounts, runs, liveAccounts = []) {
             accountUpdatedAt: observations.find(account => account.accountUpdatedAt != null)?.accountUpdatedAt ?? null,
             resetAt: observations.find(account => account.resetAt != null)?.resetAt ?? null,
             resetAtSource: observations.find(account => account.resetAt != null)?.resetAtSource ?? null,
-            runs: results.length,
+            runs: rewardResults.length,
             totalCollected: pointsKnown ? verifiedCollected : null,
             pointsKnown,
             verifiedCollected,
             successStreak,
-            lastRunAt: last?.when ?? null,
-            lastCollected: last?.pointsKnown === false ? null : (last?.collected ?? null),
-            lastSuccess: last ? last.success : null,
-            lastStatus: last?.status ?? null,
-            lastError: last?.error ?? null,
-            lastCompletion: last?.completion ?? null,
-            lastPointsBySource: last?.bySource ?? null,
-            lastSearchSummary: last?.searchSummary ?? null,
-            lastEarnable: last?.earnable ?? null,
-            lastActivities: last?.activities ?? [],
+            ranToday,
+            collectedToday: ranToday ? collectedTodaySum : null,
+            manualToday: manualTodaySum,
+            todayPointsBySource,
+            lastBalanceCheckAt: lastBalanceCheck?.when ?? null,
+            lastRunAt: lastReward?.when ?? lastBalanceCheck?.when ?? null,
+            lastCollected: lastReward
+                ? lastReward.pointsKnown === false
+                    ? null
+                    : (lastReward.collected ?? null)
+                : null,
+            lastSuccess: lastReward ? lastReward.success : null,
+            lastStatus: lastReward?.status ?? null,
+            lastError: lastReward?.error ?? null,
+            lastCompletion: lastReward?.completion ?? null,
+            lastPointsBySource: lastReward?.bySource ?? null,
+            lastSearchSummary: lastReward?.searchSummary ?? null,
+            lastEarnable: lastReward?.earnable ?? null,
+            lastActivities: lastReward?.activities ?? [],
             streaks: observations.find(account => account.streaks?.length)?.streaks ?? [],
             punchCards: observations.find(account => account.punchCards?.length)?.punchCards ?? [],
             streakProtection,

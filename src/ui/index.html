@@ -29,7 +29,7 @@
                     </svg>
                 </span>
                 <span class="tb-title">Lumina</span>
-                <span id="tb-version" class="tb-version tabular">v5.2.0</span>
+                <span id="tb-version" class="tb-version tabular">v5.3.0</span>
             </div>
 
             <div class="tb-actions">
@@ -190,7 +190,7 @@
                     <div class="brand-copy">
                         <div class="brand-row">
                             <span class="brand-name">Lumina</span>
-                            <span id="version-badge" class="ver-tag">v5.2</span>
+                            <span id="version-badge" class="ver-tag">v5.3</span>
                         </div>
                         <div class="brand-sub">
                             <span id="sse-dot" class="status-dot dot-muted"></span>
@@ -345,6 +345,34 @@
                                         <path d="M8 5v14l11-7z" />
                                     </svg>
                                     <span id="btn-start-label" data-i18n="hero.startAll">Iniciar coleta</span>
+                                </button>
+                                <button
+                                    id="btn-check-balance"
+                                    class="btn-sky-glass"
+                                    type="button"
+                                    data-i18n-title="hero.checkBalanceTitle"
+                                    title="Consulta o saldo atualizado na Microsoft sem rodar missões e soma ganhos manuais ao total de hoje"
+                                >
+                                    <svg
+                                        class="btn-sync-icon"
+                                        width="14"
+                                        height="14"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        stroke-width="2"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        aria-hidden="true"
+                                    >
+                                        <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                                        <path d="M3 3v5h5" />
+                                        <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                                        <path d="M16 16h5v5" />
+                                    </svg>
+                                    <span id="btn-check-balance-label" data-i18n="hero.checkBalance">
+                                        Verificar saldo
+                                    </span>
                                 </button>
                                 <button
                                     id="btn-retry-pending"
@@ -1749,7 +1777,9 @@
                         <strong id="detail-balance" class="kpi-val tabular">—</strong>
                     </div>
                     <div class="kpi-pill">
-                        <span class="kpi-label" data-i18n="detail.lastCollection">Última coleta</span>
+                        <span id="detail-collected-label" class="kpi-label" data-i18n="detail.lastCollection">
+                            Última coleta
+                        </span>
                         <strong id="detail-collected" class="kpi-val tabular">—</strong>
                     </div>
                     <div class="kpi-pill">
@@ -1766,6 +1796,9 @@
                 <div class="modal-actions">
                     <button id="btn-detail-login" class="btn-glass" data-i18n="detail.loginManual" type="button">
                         Login manual
+                    </button>
+                    <button id="btn-detail-balance" class="btn-glass" data-i18n="detail.checkBalance" type="button">
+                        Verificar saldo
                     </button>
                     <button id="btn-detail-redeem" class="btn-glass" data-i18n="detail.openRedeem" type="button">
                         Abrir para resgate

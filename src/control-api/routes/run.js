@@ -49,6 +49,48 @@ export function createRunRoutes({ pm, allowEnvOverrides, shutdown }) {
             }
         }
 
+        // quick balance check (reads Microsoft Rewards balance without running tasks or losing today's history)
+        if (method === 'POST' && pathname === '/balance/check') {
+            const body = await readJsonObject(req)
+            rejectUnknownFields(body, ['accountIndex', 'excludedAccountIndexes', 'env'])
+            const overrides = {}
+            if (body.env != null) {
+                if (!allowEnvOverrides) {
+                    return sendJson(res, 403, {
+                        error: 'Per-request env overrides are disabled. Set API_ALLOW_ENV_OVERRIDES=true to enable.'
+                    })
+                }
+                overrides.env = body.env
+            }
+            try {
+                const effectiveEnv = pm.validateOverrides(overrides)
+                const selection = resolveAccountSelection(body, effectiveEnv)
+                if (!selection.accounts.length) {
+                    return sendJson(res, 400, {
+                        error: 'No accounts configured to check balance.',
+                        code: 'BAD_REQUEST'
+                    })
+                }
+                const info = pm.startBalanceCheck({
+                    accounts: selection.accounts,
+                    env: { ...(overrides.env || {}), ...selection.env }
+                })
+                return sendJson(res, 202, {
+                    checking: true,
+                    accounts: selection.accounts,
+                    selectedAccount: selection.selectedAccount,
+                    excludedAccounts: selection.excludedAccounts,
+                    ...info
+                })
+            } catch (err) {
+                if (err.code === 'ALREADY_RUNNING') return sendJson(res, 409, { error: err.message, code: err.code })
+                if (err.code === 'SHUTTING_DOWN' || err.code === 'BALANCE_RUNNER_UNAVAILABLE')
+                    return sendJson(res, 503, { error: err.message, code: err.code })
+                if (err.code === 'BAD_REQUEST') return sendJson(res, 400, { error: err.message, code: err.code })
+                return sendJson(res, 500, { error: err.message })
+            }
+        }
+
         // kill proc
         if (method === 'POST' && pathname === '/stop') {
             const body = await readJsonObject(req)

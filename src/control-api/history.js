@@ -55,6 +55,7 @@ export function toHistoryRecord(entry) {
             initialPoints: account.initialPoints ?? null,
             currentBalance: account.finalPoints ?? account.live?.balance ?? null,
             collected: account.pointsKnown === false ? null : (account.collectedPoints ?? account.live?.gained ?? null),
+            redeemedPoints: account.redeemedPoints ?? null,
             pointsKnown: account.pointsKnown !== false,
             success: account.success,
             error: account.error,

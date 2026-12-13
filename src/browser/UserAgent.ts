@@ -40,6 +40,37 @@ export class UserAgentManager {
         return rewardsApp ? desktopAppRequestHeaders(this.engineVersion) : { ...headers }
     }
 
+    hydrateFromFingerprint(fingerprint: BrowserFingerprintWithHeaders | null, isMobile: boolean): void {
+        const nav = fingerprint?.fingerprint?.navigator
+        const uaData = nav?.userAgentData
+        const rawUa = nav?.userAgent || fingerprint?.headers?.['user-agent'] || ''
+        const versionFromData = typeof uaData?.uaFullVersion === 'string' ? uaData.uaFullVersion : ''
+        const versionFromUa = /Chrome\/(\d+(?:\.\d+){1,3})/i.exec(rawUa)?.[1]
+        const resolvedVersion = /\b\d+\.\d+\.\d+\.\d+\b/.test(versionFromData)
+            ? versionFromData
+            : versionFromUa && /\b\d+\.\d+\.\d+\.\d+\b/.test(versionFromUa)
+              ? versionFromUa
+              : versionFromUa
+                ? `${versionFromUa.split('.')[0]}.0.0.0`
+                : '136.0.0.0'
+
+        this.setEngineVersion(resolvedVersion)
+        const major = resolvedVersion.split('.')[0]!
+        const platform = isMobile ? 'Android' : desktopUaPlatform()
+        const fallbackUa = isMobile
+            ? `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Mobile Safari/537.36`
+            : `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`
+
+        const fpHeaders = fingerprint?.headers ?? {}
+        const headers: Record<string, string> = {
+            'User-Agent': fpHeaders['user-agent'] || rawUa || fallbackUa,
+            'sec-ch-ua': fpHeaders['sec-ch-ua'] || `"Chromium";v="${major}", "Not/A)Brand";v="99"`,
+            'sec-ch-ua-mobile': fpHeaders['sec-ch-ua-mobile'] || (isMobile ? '?1' : '?0'),
+            'sec-ch-ua-platform': fpHeaders['sec-ch-ua-platform'] || JSON.stringify(platform)
+        }
+        this.headers.set(isMobile, headers)
+    }
+
     matchesFingerprint(fingerprint: BrowserFingerprintWithHeaders, isMobile: boolean): boolean {
         const navigator = fingerprint.fingerprint.navigator
         const data = navigator.userAgentData
