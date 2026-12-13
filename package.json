@@ -1,6 +1,6 @@
 {
     "name": "lumina-rewards",
-    "version": "5.3.0",
+    "version": "5.3.1",
     "description": "Lumina Rewards — Native desktop & automation suite for Microsoft Rewards with Browser and API modes.",
     "main": "electron/main.cjs",
     "author": "oPaozinh0",

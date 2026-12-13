@@ -49,7 +49,7 @@ O **Lumina Rewards** transforma a automação do Microsoft Rewards em um **aplic
 - **Cobertura máxima de pontos** — modo duplo **Browser** (Patchright stealth + GhostCursor) ou **API HTTP** ultraleve, cobrindo buscas Desktop/Mobile, Daily Set, Promoções, Punchcards, Check-In do Bing App, Read to Earn, Visual Search e Proteção de Streak.
 - **Inteligência nos avisos** — classifica problemas por severidade (**aviso leve**, **alerta** ou **erro crítico**), entende limitações naturais do **Nível 1** (como buscas Mobile desbloqueadas apenas no Nível 2) e traduz tudo em linguagem humana.
 - **Feito para rodar sozinho** — agendador diário no Windows com variação aleatória humana (_jitter_), recuperação de coleta perdida (_catch-up_), execução minimizada na bandeja e bloqueio de hibernação enquanto coleta.
-- **Privacidade & portabilidade total** — suas contas, sessões e cookies ficam **100% locais** em `%APPDATA%\Lumina`, com **backup criptografado `.lumina` (AES-256-GCM)** para migrar de PC sem perder nada.
+- **Privacidade & portabilidade total** — suas contas, sessões e cookies ficam **100% locais** em `%APPDATA%\lumina-rewards`, com **backup criptografado `.lumina` (AES-256-GCM)** para migrar de PC sem perder nada.
 
 ---
 
@@ -105,7 +105,7 @@ O **Lumina Rewards** transforma a automação do Microsoft Rewards em um **aplic
 
 - **Backup `.lumina` com AES-256-GCM**: exporte e restaure contas (`.env`), `config.json`, sessões (`sessions.db`), histórico e preferências em um único arquivo protegido por senha (derivação de chave via `scrypt`).
 - **Migração de pasta local**: importe configurações e sessões diretamente de uma instalação antiga ou clone do repositório em 1 clique.
-- **Dados fora do executável**: tudo é salvo em `%APPDATA%\Lumina` (ou no diretório definido em `REWARDS_DATA_DIR`), preservando seus dados entre atualizações e reinstalações.
+- **Dados fora do executável**: tudo é salvo em `%APPDATA%\lumina-rewards` (ou no diretório definido em `REWARDS_DATA_DIR`), preservando seus dados entre atualizações e reinstalações.
 
 ---
 
@@ -218,7 +218,7 @@ npm run desktop:release -- --skip-build --notes "Resumo das novidades"
 
 No aplicativo Desktop, os arquivos pessoais ficam isolados da pasta de instalação:
 
-- **Windows:** `%APPDATA%\Lumina\`
+- **Windows:** `%APPDATA%\lumina-rewards\`
     - `.env` — contas e credenciais (nunca compartilhadas)
     - `config.json` — ajustes do bot e webhooks
     - `desktop-settings.json` — idioma, agendador, meta de resgate e preferências do Windows

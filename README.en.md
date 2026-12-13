@@ -49,7 +49,7 @@
 - **Full earnings coverage** — dual **Browser** (Patchright stealth + GhostCursor) and lightweight **HTTP API** modes supporting Desktop/Mobile searches, Daily Set, Promotions, Punchcards, Bing App Check-In, Read to Earn, Visual Search, and Streak Protection.
 - **Smart humanized notices** — deduplicates and classifies issues by severity (**minor notice**, **warning**, or **critical error**), understands natural **Level 1** limits (mobile quota unlocks at Level 2), and translates raw messages into clear explanations.
 - **Set it and forget it** — built-in daily scheduler with human-like random jitter, missed-run catch-up, minimize-to-tray, launch minimized with Windows, and sleep prevention (`powerSaveBlocker`) while running.
-- **Private & portable** — credentials, sessions, and history stay **100% local** in `%APPDATA%\Lumina`, with **AES-256-GCM encrypted `.lumina` backups** for effortless migration.
+- **Private & portable** — credentials, sessions, and history stay **100% local** in `%APPDATA%\lumina-rewards`, with **AES-256-GCM encrypted `.lumina` backups** for effortless migration.
 
 ---
 
@@ -105,7 +105,7 @@
 
 - **AES-256-GCM `.lumina` Backups**: export and restore accounts (`.env`), `config.json`, sessions (`sessions.db`), run history, and desktop settings in a single password-encrypted archive (`scrypt` key derivation).
 - **Local Folder Import**: migrate files directly from an existing folder or repository clone in one click.
-- **Isolated User Data**: all user data persists cleanly in `%APPDATA%\Lumina` (or `REWARDS_DATA_DIR`), safely surviving upgrades and reinstalls.
+- **Isolated User Data**: all user data persists cleanly in `%APPDATA%\lumina-rewards` (or `REWARDS_DATA_DIR`), safely surviving upgrades and reinstalls.
 
 ---
 

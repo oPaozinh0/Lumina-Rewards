@@ -114,28 +114,52 @@ function resolveDataDir() {
 
 function migrateLegacyAppDataIfNeeded(targetDir) {
     if (!app.isPackaged || process.env.REWARDS_DATA_DIR) return
-    const legacyDir = path.join(app.getPath('appData'), 'Microsoft Rewards')
-    if (path.resolve(legacyDir).toLowerCase() === path.resolve(targetDir).toLowerCase()) return
-    if (!fs.existsSync(legacyDir)) return
+    const targetResolved = path.resolve(targetDir)
+    const hasOwnAccounts = fs.existsSync(path.join(targetResolved, '.env'))
+    const hasOwnSessions = fs.existsSync(path.join(targetResolved, 'sessions', 'sessions.db'))
+    if (hasOwnAccounts || hasOwnSessions) return
 
-    const hasOwnData = fs.existsSync(path.join(targetDir, '.env')) || fs.existsSync(path.join(targetDir, 'config.json'))
-    if (hasOwnData) return
+    const appDataRoot = app.getPath('appData')
+    const legacyCandidates = ['microsoft-rewards-script', 'Lumina', 'Microsoft Rewards']
+        .map(name => path.join(appDataRoot, name))
+        .filter(candidate => path.resolve(candidate).toLowerCase() !== targetResolved.toLowerCase())
+
+    const legacyDir = legacyCandidates.find(
+        candidate =>
+            fs.existsSync(candidate) &&
+            (fs.existsSync(path.join(candidate, '.env')) ||
+                fs.existsSync(path.join(candidate, 'sessions', 'sessions.db')) ||
+                fs.existsSync(path.join(candidate, 'config', 'run-history.json')))
+    )
+    if (!legacyDir) return
+
+    const filesToMigrate = [
+        '.env',
+        'config.json',
+        'desktop-settings.json',
+        'window-state.json',
+        path.join('sessions', 'sessions.db'),
+        path.join('sessions', 'sessions.db-wal'),
+        path.join('sessions', 'sessions.db-shm'),
+        path.join('config', 'run-history.json'),
+        path.join('config', 'schedule.json')
+    ]
 
     try {
-        fs.mkdirSync(targetDir, { recursive: true })
-        for (const rel of [
-            '.env',
-            'config.json',
-            path.join('sessions', 'sessions.db'),
-            path.join('config', 'run-history.json')
-        ]) {
+        fs.mkdirSync(targetResolved, { recursive: true })
+        for (const rel of filesToMigrate) {
             const src = path.join(legacyDir, rel)
-            const dest = path.join(targetDir, rel)
-            if (fs.existsSync(src) && !fs.existsSync(dest)) {
-                fs.mkdirSync(path.dirname(dest), { recursive: true })
-                fs.copyFileSync(src, dest)
-            }
+            const dest = path.join(targetResolved, rel)
+            if (!fs.existsSync(src)) continue
+            fs.mkdirSync(path.dirname(dest), { recursive: true })
+            fs.copyFileSync(src, dest)
         }
+        const legacyBackups = path.join(legacyDir, 'backups')
+        const destBackups = path.join(targetResolved, 'backups')
+        if (fs.existsSync(legacyBackups) && !fs.existsSync(destBackups)) {
+            fs.cpSync(legacyBackups, destBackups, { recursive: true })
+        }
+        console.log(`[LUMINA] Migrated user data from ${legacyDir} -> ${targetResolved}`)
     } catch (error) {
         console.error('[LUMINA] Legacy data migration skipped:', error)
     }
